@@ -3,14 +3,13 @@ require('dotenv').config();
 const config = {
     database: {
         server: process.env.DB_SERVER || 'localhost',
-        database: process.env.DB_DATABASE || 'master',
-        user: process.env.DB_USER || '',
-        password: process.env.DB_PASSWORD || '',
-        port: parseInt(process.env.DB_PORT) || 1433,
+        database: process.env.DB_DATABASE || 'ClockGuardDB',
+        port: parseInt(process.env.DB_PORT, 10) || 1433,
+        user: process.env.DB_USER || undefined,
+        password: process.env.DB_PASSWORD || undefined,
         options: {
-            encrypt: process.env.DB_ENCRYPT === 'true' || false,
-            trustServerCertificate: process.env.DB_TRUST_CERT === 'true' || true,
-            trustedConnection: true  // <-- Esto es lo importante para Windows Auth
+            encrypt: process.env.DB_ENCRYPT === 'true',
+            trustServerCertificate: true
         }
     },
     api: {
@@ -19,23 +18,21 @@ const config = {
         businessId: process.env.BUSINESS_ID || '123'
     },
     filters: {
-        codOficinaList: process.env.COD_OFICINA_LIST ? 
-            process.env.COD_OFICINA_LIST.split(',').map(cod => cod.trim()) : 
-            ['COD001', 'COD002'],
-        userIdList: process.env.USERID_LIST ? 
-            process.env.USERID_LIST.split(',').map(id => id.trim()) : 
-            ['USER001', 'USER002'],
+        codOficinaList: process.env.COD_OFICINA_LIST
+            ? process.env.COD_OFICINA_LIST.split(',').map(c => c.trim())
+            : ['COD001'],
+        userIdList: process.env.USERID_LIST
+            ? process.env.USERID_LIST.split(',').map(u => u.trim())
+            : ['USER001'],
         startDate: process.env.START_DATE || '2024-01-01',
         tableName: process.env.DB_TABLE_NAME || 'CHECKINOUT',
-        batchSize: parseInt(process.env.BATCH_SIZE) || 100
+        batchSize: parseInt(process.env.BATCH_SIZE, 10) || 100
     }
 };
 
-// Validar configuración
-console.log('🔧 Configuración cargada desde .env:');
-console.log(`   Servidor BD: ${config.database.server}`);
-console.log(`   Base de datos: ${config.database.database}`);
-console.log(`   Windows Auth: ${!config.database.user ? 'SÍ' : 'NO'}`);
-console.log(`   Tabla: ${config.filters.tableName}`);
+console.log('🔧 Configuración cargada:');
+console.log(`   Servidor: ${config.database.server}`);
+console.log(`   Base: ${config.database.database}`);
+console.log(`   Auth: ${config.database.user ? 'SQL' : 'Windows'}`);
 
 module.exports = config;
