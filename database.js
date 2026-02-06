@@ -1,28 +1,36 @@
 const sql = require("mssql");
-const { db } = require("./config");
+require("dotenv").config();
 
-class Database {
-  constructor() {
-    this.pool = null;
+const config = {
+  server: process.env.DB_SERVER,   // 👈 ESTE es el problema
+  database: process.env.DB_DATABASE,
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  options: {
+    encrypt: false,
+    trustServerCertificate: true
+  }
+};
+
+let pool = null;
+
+async function connect() {
+  if (!config.server) {
+    throw new Error("DB_SERVER no está definido en el .env");
   }
 
-  async connect() {
-    try {
-      console.log("🔗 Intentando conectar a SQL Server...");
-      console.log(`   Servidor: ${db.server}`);
-      console.log(`   Base: ${db.database}`);
-      console.log(`   Usuario: ${db.user}`);
+  console.log("🔗 Intentando conectar a SQL Server...");
+  console.log("   Servidor:", config.server);
+  console.log("   Base:", config.database);
+  console.log("   Usuario:", config.user);
 
-      this.pool = await sql.connect(db);
-      console.log("✅ Conectado a SQL Server");
-
-      return this.pool;
-    } catch (err) {
-      console.error("❌ Error conectando a SQL Server:", err);
-      throw err;
-    }
-  }
+  pool = await sql.connect(config);
+  return pool;
 }
 
-module.exports = new Database();
-
+module.exports = {
+  connect,
+  get pool() {
+    return pool;
+  }
+};

@@ -1,46 +1,44 @@
 require("dotenv").config();
 
 const db = require("./database");
-const fs = require("fs");
-
 const { obtenerMarcaciones } = require("./repositories/marcaciones.repo");
 const { toOrquesteDTO } = require("./dtos/orqueste.dto");
-const { enviarAOrquest } = require("./services/orqueste.service");
+// const { enviarAOrquest } = require("./services/orqueste.service"); // aún comentado
 
-(async () => {
+async function main() {
+  console.log("🚀 Iniciando proceso...");
+
   try {
-    // 1️⃣ Conectar a SQL Server
+    // 1️⃣ Conectar DB
     await db.connect();
+    console.log("✅ DB conectada");
 
-    // 2️⃣ Obtener marcaciones
+    // 2️⃣ Obtener datos
     const rows = await obtenerMarcaciones();
+    console.log(`📊 Registros obtenidos: ${rows.length}`);
 
-    if (!rows || rows.length === 0) {
-      console.log("⚠️ No se encontraron marcaciones para enviar");
+    if (!rows.length) {
+      console.log("⚠️ No hay datos para enviar");
       return;
     }
 
     // 3️⃣ Mapear a DTO Orquest
     const payload = rows.map(toOrquesteDTO);
 
-    // 4️⃣ Mostrar ejemplo en consola
-    console.log("🧪 Payload ejemplo:");
-    console.log(JSON.stringify(payload.slice(0, 1), null, 2));
+    console.log("🧪 Primer registro transformado:");
+    console.log(payload[0]);
 
-    // 5️⃣ Guardar JSON completo
-    fs.writeFileSync("payload-orqueste.json", JSON.stringify(payload, null, 2));
-    console.log("📄 Archivo payload-orqueste.json generado");
-
-    // 6️⃣ Enviar a Orquest (TEST)
-    console.log("📤 Enviando datos a Orquest (TEST)...");
-    await enviarAOrquest(payload);
+    // 4️⃣ Envío a Orquest (DESACTIVADO por ahora)
+    // await enviarAOrquest(payload);
 
   } catch (error) {
-    console.error("❌ Error general:", error.message);
+    console.error("🔥 Error en main:", error.message);
   } finally {
     if (db.pool) {
       await db.pool.close();
+      console.log("🔌 Conexión cerrada");
     }
-    process.exit(0);
   }
-})();
+}
+
+main();
