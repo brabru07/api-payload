@@ -7,19 +7,14 @@ async function obtenerMarcaciones() {
 
   const result = await db.pool.request().query(`
     SELECT TOP 50
-      USERID AS employeeId,
-      34 AS locationId,
-      CASE 
-        WHEN CHECKTYPE = 'O' THEN 'WORK'
-        WHEN CHECKTYPE = 'I' THEN 'REST'
-        ELSE 'WORK'
-      END AS clockguardType,
-      CHECKTYPE AS recordType,
-      CHECKTIME AS date,
-      0 AS lat,
-      0 AS lon,
-      SENSORID AS device,
-      NULL AS zoneId
+      USERID     AS employeeId,
+      34         AS locationId,
+      CHECKTYPE  AS recordType,
+      CHECKTIME  AS date,
+      0          AS lat,
+      0          AS lon,
+      SENSORID   AS device,
+      NULL       AS zoneId
     FROM dbo.CHECKINOUT
     ORDER BY CHECKTIME DESC
   `);
@@ -30,4 +25,3 @@ async function obtenerMarcaciones() {
 module.exports = {
   obtenerMarcaciones
 };
-
