@@ -4,8 +4,8 @@ function mapClockguardTypeFromCheckType(checkType) {
   // Regla acordada:
   // O = WORK
   // I = REST
-  if (checkType === "O") return "WORK";
-  if (checkType === "I") return "REST";
+  if (checkType === "O") return "REST";
+  if (checkType === "I") return "WORK";
   return "WORK"; // fallback seguro
 }
 
