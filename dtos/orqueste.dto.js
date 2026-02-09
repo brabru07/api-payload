@@ -1,37 +1,20 @@
-// dtos/orqueste.dto.js
-
 function mapClockguardTypeFromCheckType(checkType) {
-  // Regla acordada:
-  // O = WORK
-  // I = REST
+  // Regla acordada con Orquest
+  // O = REST
+  // I = WORK
   if (checkType === "O") return "REST";
   if (checkType === "I") return "WORK";
-  return "WORK"; // fallback seguro
+  return "WORK";
 }
 
-function mapRecordType(raw) {
-  // CHECKTYPE también define IN / OUT
-  if (raw === "I") return "IN";
-  if (raw === "O") return "OUT";
-  return "IN"; // fallback seguro
-}
-
-function toOrquesteDTO(row) {
-  return {
-    employeeId: String(row.employeeId),
-    locationId: Number(row.locationId), // 34
-    clockguardType: mapClockguardTypeFromCheckType(row.recordType),
-    recordType: mapRecordType(row.recordType),
-    date: new Date(row.date).toISOString(),
-    lat: Number(row.lat),
-    lon: Number(row.lon),
-    device: String(row.device),
-    zoneId: row.zoneId ? String(row.zoneId) : null,
-    orquestId: 0, // Orquest lo genera
-    error: ""
-  };
+function mapRecordType(checkType) {
+  // Entrada / salida
+  if (checkType === "I") return "IN";
+  if (checkType === "O") return "OUT";
+  return "IN";
 }
 
 module.exports = {
-  toOrquesteDTO
+  mapClockguardTypeFromCheckType,
+  mapRecordType
 };
