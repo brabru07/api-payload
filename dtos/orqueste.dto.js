@@ -1,5 +1,5 @@
 function mapClockguardTypeFromCheckType(checkType) {
-  // Regla acordada con Orquest
+  // WORK / REST / OTHER*
   // O = REST
   // I = WORK
   if (checkType === "O") return "REST";

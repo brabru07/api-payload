@@ -21,7 +21,7 @@ async function main() {
       return;
     }
 
-    // 🔁 TRANSFORMACIÓN DTO (AQUÍ ESTABA EL BUG)
+    // 🔁 TRANSFORMACIÓN DTO 
     const payloadOrquest = marcaciones.map(row => ({
       employeeId: row.employeeId,
       locationId: row.locationId,
