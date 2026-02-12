@@ -15,10 +15,8 @@ async function enviarAOrquest(payload) {
     return;
   }
 
-  const baseUrl =
-    process.env.ORQUEST_ENV === "test"
-      ? "https://test.orquest.es"
-      : "https://app.orquest.es";
+  // ✅ Endpoint correcto confirmado
+  const baseUrl = "https://test.orquest.es";
 
   const url = `${baseUrl}/api/api/v1/import/business/${process.env.ORQUEST_BUSINESS_ID}/clockguardrecords`;
 
@@ -28,25 +26,38 @@ async function enviarAOrquest(payload) {
     Accept: "*/*"
   };
 
+  console.log("🌐 Endpoint Orquest:");
+  console.log(url);
+
   console.log(`📤 Enviando ${payload.length} registros a Orquest`);
 
   const totalBatches = Math.ceil(payload.length / BATCH_SIZE);
 
   for (let i = 0; i < totalBatches; i++) {
-    const batch = payload.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE);
+    const inicio = i * BATCH_SIZE;
+    const fin = inicio + BATCH_SIZE;
 
-    console.log(`➡️ Lote ${i + 1}/${totalBatches}`);
+    const batch = payload.slice(inicio, fin);
+
+    console.log(`➡️ Enviando lote ${i + 1}/${totalBatches}`);
 
     try {
       const response = await enviarLote(url, batch, headers);
+
       console.log(`✅ Lote ${i + 1} enviado | Status ${response.status}`);
+      console.log("📨 Respuesta Orquest:");
+      console.dir(response.data, { depth: null });
+
     } catch (error) {
+      console.error(`❌ Error Orquest en lote ${i + 1}`);
+
       if (error.response) {
-        console.error("❌ Error Orquest:", error.response.status);
-        console.error(error.response.data);
+        console.error("Status:", error.response.status);
+        console.error("Response:", error.response.data);
       } else {
-        console.error("❌ Error de red:", error.message);
+        console.error("Error:", error.message);
       }
+
       throw error;
     }
   }
