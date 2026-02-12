@@ -20,7 +20,7 @@ async function enviarAOrquest(payload) {
       ? "https://test.orquest.es"
       : "https://app.orquest.es";
 
-  const url = `${baseUrl}/api/v1/import/business/${process.env.ORQUEST_BUSINESS_ID}/clockguardrecords`;
+  const url = `${baseUrl}/api/api/v1/import/business/${process.env.ORQUEST_BUSINESS_ID}/clockguardrecords`;
 
   const headers = {
     Authorization: `Bearer ${process.env.ORQUEST_API_KEY_TEST}`,
