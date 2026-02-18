@@ -6,7 +6,7 @@ async function obtenerMarcaciones() {
   }
 
   const result = await db.pool.request().query(`
-    SELECT TOP 50
+    SELECT TOP 15
       u.BADGENUMBER  AS employeeId,
       34             AS locationId,
       c.CHECKTYPE    AS recordType,
