@@ -1,5 +1,5 @@
 const sql = require("mssql");
-const config = require("./config"); // tu config que ya conecta
+const config = require("./config"); 
 
 async function verDatos() {
   try {

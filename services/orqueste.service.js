@@ -15,7 +15,7 @@ async function enviarAOrquest(payload) {
     return;
   }
 
-  // ✅ Endpoint correcto confirmado
+  // ✅ Endpoint 
   const baseUrl = "https://test.orquest.es";
 
   const url = `${baseUrl}/api/api/v1/import/business/${process.env.ORQUEST_BUSINESS_ID}/clockguardrecords`;
