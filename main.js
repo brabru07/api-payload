@@ -10,8 +10,47 @@ const db = require("./database");
 const INTERVALO_MS = 15 * 60 * 1000; // 900,000 ms
 let ejecutando = false;
 
+/**
+ * Reordena los registros para que el primer registro enviado
+ * por cada empleado sea un IN (sin modificar datos).
+ */
+function asegurarPrimerINPorEmpleado(registros) {
+  const agrupado = {};
+
+  // Agrupar por employeeId
+  for (const reg of registros) {
+    if (!agrupado[reg.employeeId]) {
+      agrupado[reg.employeeId] = [];
+    }
+    agrupado[reg.employeeId].push(reg);
+  }
+
+  const resultado = [];
+
+  for (const employeeId in agrupado) {
+    const lista = agrupado[employeeId];
+
+    // Orden cronológico ascendente
+    lista.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+    // Buscar el primer IN
+    const indexPrimerIN = lista.findIndex(
+      (r) => r.recordType === "IN"
+    );
+
+    if (indexPrimerIN > 0) {
+      // Mover el primer IN al inicio sin alterar datos
+      const [primerIN] = lista.splice(indexPrimerIN, 1);
+      lista.unshift(primerIN);
+    }
+
+    resultado.push(...lista);
+  }
+
+  return resultado;
+}
+
 async function procesarMarcaciones() {
-  // Evitar ejecuciones simultáneas
   if (ejecutando) {
     console.log(
       "⚠️ Proceso anterior aún en ejecución, saltando esta iteración",
@@ -49,10 +88,17 @@ async function procesarMarcaciones() {
       zoneId: row.zoneId ?? null,
     }));
 
-    console.log(`🧪 [${timestamp}] Primer registro FINAL:`);
+    console.log(`🧪 [${timestamp}] Primer registro antes de ordenar:`);
     console.log(payloadOrquest[0]);
 
-    await enviarAOrquest(payloadOrquest);
+    // 🔥 Asegurar que el primer registro por empleado sea IN
+    const payloadOrdenado = asegurarPrimerINPorEmpleado(payloadOrquest);
+
+    console.log(`🧪 [${timestamp}] Primer registro después de ordenar:`);
+    console.log(payloadOrdenado[0]);
+
+    await enviarAOrquest(payloadOrdenado);
+
     console.log(`✅ [${timestamp}] Proceso completado exitosamente`);
   } catch (err) {
     console.error(`❌ [${timestamp}] Error:`, err.message);
@@ -65,23 +111,19 @@ async function procesarMarcaciones() {
   }
 }
 
-// Función para iniciar el proceso periódico
 function iniciarProcesoPeriodico() {
   console.log("🕐 Iniciando proceso programado - Se ejecutará cada 15 minutos");
   console.log(
     `🕐 Próxima ejecución: ${new Date(Date.now() + INTERVALO_MS).toLocaleString()}`,
   );
 
-  // Ejecutar inmediatamente al inicio
   procesarMarcaciones();
 
-  // Programar ejecuciones cada 15 minutos
   setInterval(() => {
     procesarMarcaciones();
   }, INTERVALO_MS);
 }
 
-// Manejar el cierre graceful del proceso
 process.on("SIGINT", async () => {
   console.log("\n👋 Recibida señal de terminación. Cerrando proceso...");
   if (db.pool) {
@@ -100,5 +142,4 @@ process.on("SIGTERM", async () => {
   process.exit(0);
 });
 
-// Iniciar el proceso
 iniciarProcesoPeriodico();
