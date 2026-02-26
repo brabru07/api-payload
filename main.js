@@ -6,13 +6,15 @@ const {
 } = require("./dtos/orqueste.dto");
 const db = require("./database");
 
-// Configuración del intervalo (15 minutos en milisegundos)
-const INTERVALO_MS = 15 * 60 * 1000; // 900,000 ms
+// 15 minutos
+const INTERVALO_MS = 15 * 60 * 1000;
 let ejecutando = false;
 
 /**
- * Reordena los registros para que el primer registro enviado
- * por cada empleado sea un IN (sin modificar datos).
+ * Garantiza que el primer registro enviado por empleado sea IN.
+ * - No modifica datos
+ * - No elimina registros
+ * - Solo reordena el lote en memoria
  */
 function asegurarPrimerINPorEmpleado(registros) {
   const agrupado = {};
@@ -30,7 +32,7 @@ function asegurarPrimerINPorEmpleado(registros) {
   for (const employeeId in agrupado) {
     const lista = agrupado[employeeId];
 
-    // Orden cronológico ascendente
+    // Orden cronológico ASC real
     lista.sort((a, b) => new Date(a.date) - new Date(b.date));
 
     // Buscar el primer IN
@@ -39,12 +41,16 @@ function asegurarPrimerINPorEmpleado(registros) {
     );
 
     if (indexPrimerIN > 0) {
-      // Mover el primer IN al inicio sin alterar datos
-      const [primerIN] = lista.splice(indexPrimerIN, 1);
-      lista.unshift(primerIN);
+      // Rotar el array para que empiece desde el primer IN
+      const reordered = [
+        ...lista.slice(indexPrimerIN),
+        ...lista.slice(0, indexPrimerIN),
+      ];
+      resultado.push(...reordered);
+    } else {
+      // Si ya empieza en IN o no hay IN, se deja igual
+      resultado.push(...lista);
     }
-
-    resultado.push(...lista);
   }
 
   return resultado;
@@ -52,9 +58,7 @@ function asegurarPrimerINPorEmpleado(registros) {
 
 async function procesarMarcaciones() {
   if (ejecutando) {
-    console.log(
-      "⚠️ Proceso anterior aún en ejecución, saltando esta iteración",
-    );
+    console.log("⚠️ Proceso anterior aún en ejecución, saltando iteración");
     return;
   }
 
@@ -62,7 +66,7 @@ async function procesarMarcaciones() {
   const timestamp = new Date().toLocaleString();
 
   try {
-    console.log(`\n🚀 [${timestamp}] Iniciando proceso de marcaciones...`);
+    console.log(`\n🚀 [${timestamp}] Iniciando proceso...`);
 
     await db.connect();
     console.log(`✅ [${timestamp}] DB conectada`);
@@ -70,8 +74,8 @@ async function procesarMarcaciones() {
     const marcaciones = await obtenerMarcaciones();
     console.log(`📊 [${timestamp}] Registros obtenidos: ${marcaciones.length}`);
 
-    if (marcaciones.length === 0) {
-      console.log(`⚠️ [${timestamp}] No hay marcaciones para enviar`);
+    if (!marcaciones.length) {
+      console.log(`⚠️ [${timestamp}] No hay registros para enviar`);
       return;
     }
 
@@ -88,18 +92,18 @@ async function procesarMarcaciones() {
       zoneId: row.zoneId ?? null,
     }));
 
-    console.log(`🧪 [${timestamp}] Primer registro antes de ordenar:`);
+    console.log("🧪 Primer registro antes de ordenar:");
     console.log(payloadOrquest[0]);
 
-    // 🔥 Asegurar que el primer registro por empleado sea IN
+    // 🔥 Asegurar primer IN por empleado
     const payloadOrdenado = asegurarPrimerINPorEmpleado(payloadOrquest);
 
-    console.log(`🧪 [${timestamp}] Primer registro después de ordenar:`);
+    console.log("🧪 Primer registro después de ordenar:");
     console.log(payloadOrdenado[0]);
 
     await enviarAOrquest(payloadOrdenado);
 
-    console.log(`✅ [${timestamp}] Proceso completado exitosamente`);
+    console.log(`✅ [${timestamp}] Proceso completado`);
   } catch (err) {
     console.error(`❌ [${timestamp}] Error:`, err.message);
   } finally {
@@ -112,10 +116,7 @@ async function procesarMarcaciones() {
 }
 
 function iniciarProcesoPeriodico() {
-  console.log("🕐 Iniciando proceso programado - Se ejecutará cada 15 minutos");
-  console.log(
-    `🕐 Próxima ejecución: ${new Date(Date.now() + INTERVALO_MS).toLocaleString()}`,
-  );
+  console.log("🕐 Proceso automático cada 15 minutos iniciado");
 
   procesarMarcaciones();
 
@@ -125,19 +126,17 @@ function iniciarProcesoPeriodico() {
 }
 
 process.on("SIGINT", async () => {
-  console.log("\n👋 Recibida señal de terminación. Cerrando proceso...");
+  console.log("\n👋 Cerrando proceso...");
   if (db.pool) {
     await db.pool.close();
-    console.log("🔌 Conexión cerrada");
   }
   process.exit(0);
 });
 
 process.on("SIGTERM", async () => {
-  console.log("\n👋 Recibida señal de terminación. Cerrando proceso...");
+  console.log("\n👋 Cerrando proceso...");
   if (db.pool) {
     await db.pool.close();
-    console.log("🔌 Conexión cerrada");
   }
   process.exit(0);
 });
