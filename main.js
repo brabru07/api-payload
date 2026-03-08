@@ -1,3 +1,5 @@
+const express = require("express");
+const path = require("path");
 const { obtenerMarcaciones } = require("./repositories/marcaciones.repo");
 const { enviarAOrquest } = require("./services/orqueste.service");
 const {
@@ -5,6 +7,31 @@ const {
   mapRecordType,
 } = require("./dtos/orqueste.dto");
 const db = require("./database");
+
+// Frontend server config
+const app = express();
+app.use(express.static(path.join(__dirname, "frontend/dist")));
+
+let appLogs = [];
+
+app.get("/api/logs", (req, res) => {
+  res.json(appLogs);
+});
+
+app.get("/api/data", async (req, res) => {
+  try {
+    if (!db.pool || !db.pool.connected) {
+      await db.connect();
+    }
+    const marcaciones = await obtenerMarcaciones();
+    res.json(marcaciones);
+  } catch (err) {
+    console.error("Error fetching DB records for UI:", err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+
 
 // 15 minutos
 const INTERVALO_MS = 15 * 60 * 1000;
@@ -68,8 +95,12 @@ async function procesarMarcaciones() {
   try {
     console.log(`\n🚀 [${timestamp}] Iniciando proceso...`);
 
-    await db.connect();
-    console.log(`✅ [${timestamp}] DB conectada`);
+    if (!db.pool || !db.pool.connected) {
+      await db.connect();
+      console.log(`✅ [${timestamp}] DB conectada`);
+    } else {
+      console.log(`✅ [${timestamp}] DB (conexión reusada)`);
+    }
 
     const marcaciones = await obtenerMarcaciones();
     console.log(`📊 [${timestamp}] Registros obtenidos: ${marcaciones.length}`);
@@ -101,22 +132,33 @@ async function procesarMarcaciones() {
     console.log("🧪 Primer registro después de ordenar:");
     console.log(payloadOrdenado[0]);
 
+    // Save to memory logs for frontend
+    appLogs.unshift({
+      timestamp: new Date().toISOString(),
+      recordCount: payloadOrdenado.length,
+      payload: payloadOrdenado
+    });
+    // Keep last 50 deliveries
+    if (appLogs.length > 50) appLogs.pop();
+
     await enviarAOrquest(payloadOrdenado);
 
     console.log(`✅ [${timestamp}] Proceso completado`);
   } catch (err) {
     console.error(`❌ [${timestamp}] Error:`, err.message);
   } finally {
-    if (db.pool) {
-      await db.pool.close();
-      console.log(`🔌 [${timestamp}] Conexión cerrada`);
-    }
     ejecutando = false;
   }
 }
 
 function iniciarProcesoPeriodico() {
   console.log("🕐 Proceso automático cada 15 minutos iniciado");
+
+  // Start HTTP Server for UI
+  const PORT = process.env.PORT || 3000;
+  app.listen(PORT, () => {
+    console.log(`🌍 Frontend Dashoard y API sirviendo en http://localhost:${PORT}`);
+  });
 
   procesarMarcaciones();
 
