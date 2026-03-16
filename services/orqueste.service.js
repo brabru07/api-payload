@@ -9,15 +9,28 @@ async function enviarLote(url, batch, headers) {
   });
 }
 
+/**
+ * Envía los registros a Orquest en lotes y retorna resultados por registro.
+ *
+ * La API de Orquest retorna HTTP 200 con un array de los registros que
+ * tuvieron error. Los registros que NO aparecen en ese array fueron exitosos.
+ * La clave de matching es: employeeId + locationId + date (ISO string).
+ *
+ * @param {Array} payload - Registros a enviar. Cada uno debe incluir _id y _date.
+ * @returns {{ exitosos: { id: number, orquestId: string|null }[], fallidos: { id: number, error: string, orquestId: string|null }[] }}
+ */
 async function enviarAOrquest(payload) {
+  const resultado = {
+    exitosos: [],
+    fallidos: []
+  };
+
   if (!Array.isArray(payload) || payload.length === 0) {
     console.log("⚠️ Payload vacío, no se envía nada");
-    return;
+    return resultado;
   }
 
-  // ✅ Endpoint 
   const baseUrl = "https://test.orquest.es";
-
   const url = `${baseUrl}/api/api/v1/import/business/${process.env.ORQUEST_BUSINESS_ID}/clockguardrecords`;
 
   const headers = {
@@ -28,7 +41,6 @@ async function enviarAOrquest(payload) {
 
   console.log("🌐 Endpoint Orquest:");
   console.log(url);
-
   console.log(`📤 Enviando ${payload.length} registros a Orquest`);
 
   const totalBatches = Math.ceil(payload.length / BATCH_SIZE);
@@ -36,33 +48,128 @@ async function enviarAOrquest(payload) {
   for (let i = 0; i < totalBatches; i++) {
     const inicio = i * BATCH_SIZE;
     const fin = inicio + BATCH_SIZE;
-
     const batch = payload.slice(inicio, fin);
 
-    console.log(`➡️ Enviando lote ${i + 1}/${totalBatches}`);
+    // Guardar metadata interna antes de limpiar
+    const metaBatch = batch.map((r) => ({
+      _id: r._id,
+      employeeId: r.employeeId,
+      locationId: r.locationId,
+      date: r.date instanceof Date ? r.date.toISOString() : r.date,
+    }));
+
+    // Limpiar campos internos antes de enviar a la API
+    const batchSinMeta = batch.map(({ _id, ...rest }) => rest);
+
+    console.log(`➡️ Enviando lote ${i + 1}/${totalBatches} (${batch.length} registros)`);
 
     try {
-      const response = await enviarLote(url, batch, headers);
+      const response = await enviarLote(url, batchSinMeta, headers);
 
       console.log(`✅ Lote ${i + 1} enviado | Status ${response.status}`);
-      console.log("📨 Respuesta Orquest:");
-      console.dir(response.data, { depth: null });
+
+      // La API retorna un array con los registros que tuvieron error
+      const registrosConError = Array.isArray(response.data) ? response.data : [];
+
+      console.log(`   ↪ Registros con error en respuesta: ${registrosConError.length}`);
+      if (registrosConError.length > 0) {
+        console.log("📨 Respuesta Orquest (errores por registro):");
+        console.dir(registrosConError, { depth: null });
+      }
+
+      // Construir clave de lookup para los que fallaron
+      // Orquest devuelve date como ISO string
+      const clavesFallidas = new Map();
+      for (const r of registrosConError) {
+        // Normalizar la fecha a ISO string para comparar
+        const fechaISO = r.date instanceof Date
+          ? r.date.toISOString()
+          : String(r.date);
+        const clave = `${r.employeeId}|${r.locationId}|${fechaISO}`;
+
+        // Capturar el mensaje de error real
+        let mensajeError = "Error sin descripción";
+        if (r.error) {
+          mensajeError = typeof r.error === 'string' ? r.error : JSON.stringify(r.error);
+        } else if (r.message) {
+          mensajeError = r.message;
+        } else if (r.errorMessage) {
+          mensajeError = r.errorMessage;
+        }
+
+        // Capturar orquestId si existe (incluso en errores)
+        const orquestId = r.id || r.orquestId || r.recordId || null;
+
+        clavesFallidas.set(clave, { error: mensajeError, orquestId });
+      }
+
+      // Construir mapa de orquestId para registros exitosos
+      // La respuesta puede incluir un array de registros exitosos con su ID
+      const registrosExitosos = response.data?.success || response.data?.successful || [];
+      const clavesExitosas = new Map();
+
+      if (Array.isArray(registrosExitosos) && registrosExitosos.length > 0) {
+        for (const r of registrosExitosos) {
+          const fechaISO = r.date instanceof Date
+            ? r.date.toISOString()
+            : String(r.date);
+          const clave = `${r.employeeId}|${r.locationId}|${fechaISO}`;
+          // El orquestId puede venir como 'id', 'orquestId', o 'recordId'
+          const orquestId = r.id || r.orquestId || r.recordId;
+          if (orquestId) {
+            clavesExitosas.set(clave, String(orquestId));
+          }
+        }
+      }
+
+      // Clasificar cada registro del lote
+      for (const meta of metaBatch) {
+        const fechaISO = meta.date instanceof Date
+          ? meta.date.toISOString()
+          : String(meta.date);
+        const clave = `${meta.employeeId}|${meta.locationId}|${fechaISO}`;
+
+        if (clavesFallidas.has(clave)) {
+          const fallidoData = clavesFallidas.get(clave);
+          resultado.fallidos.push({
+            id: meta._id,
+            error: fallidoData.error,
+            orquestId: fallidoData.orquestId
+          });
+        } else {
+          // Registro exitoso
+          const orquestId = clavesExitosas.get(clave) || null;
+          resultado.exitosos.push({
+            id: meta._id,
+            orquestId: orquestId
+          });
+        }
+      }
 
     } catch (error) {
-      console.error(`❌ Error Orquest en lote ${i + 1}`);
+      console.error(`❌ Error HTTP en lote ${i + 1}`);
 
+      let mensajeError = error.message;
       if (error.response) {
         console.error("Status:", error.response.status);
         console.error("Response:", error.response.data);
+        mensajeError = `HTTP ${error.response.status}: ${JSON.stringify(error.response.data)}`;
       } else {
         console.error("Error:", error.message);
       }
 
-      throw error;
+      // Todo el lote falla
+      for (const meta of metaBatch) {
+        resultado.fallidos.push({ id: meta._id, error: mensajeError });
+      }
     }
   }
 
-  console.log("🏁 Envío finalizado correctamente");
+  console.log("🏁 Envío finalizado");
+  console.log(`   ✅ Exitosos: ${resultado.exitosos.length}`);
+  console.log(`   ❌ Fallidos: ${resultado.fallidos.length}`);
+
+  return resultado;
 }
 
 module.exports = {

@@ -1,6 +1,6 @@
 const express = require("express");
 const path = require("path");
-const { obtenerMarcaciones } = require("./repositories/marcaciones.repo");
+const { obtenerMarcaciones, actualizarEstadoRegistro } = require("./repositories/marcaciones.repo");
 const { enviarAOrquest } = require("./services/orqueste.service");
 const {
   mapClockguardTypeFromCheckType,
@@ -110,8 +110,9 @@ async function procesarMarcaciones() {
       return;
     }
 
-    // Transformación DTO
+    // Transformación DTO (se conserva _id para rastrear el registro en la BD)
     const payloadOrquest = marcaciones.map((row) => ({
+      _id: row.Id,              // PK de la tabla, se elimina antes de enviar a la API
       employeeId: row.employeeId,
       locationId: row.locationId,
       clockguardType: mapClockguardTypeFromCheckType(row.recordType),
@@ -141,7 +142,29 @@ async function procesarMarcaciones() {
     // Keep last 50 deliveries
     if (appLogs.length > 50) appLogs.pop();
 
-    await enviarAOrquest(payloadOrdenado);
+    // Enviar a la API y obtener resultados por registro
+    const resultado = await enviarAOrquest(payloadOrdenado);
+
+    // ✅ Actualizar registros exitosos en la BD
+    for (const { id, orquestId } of resultado.exitosos) {
+      try {
+        await actualizarEstadoRegistro(id, true, null, orquestId);
+        console.log(`   ✅ BD actualizada: Id=${id} → isSent=1, orquestId=${orquestId || 'N/A'}`);
+      } catch (updateErr) {
+        console.warn(`⚠️ No se pudo actualizar Id=${id}: ${updateErr.message}`);
+      }
+    }
+
+    // ❌ Actualizar registros fallidos en la BD
+    for (const { id, error, orquestId } of resultado.fallidos) {
+      try {
+        await actualizarEstadoRegistro(id, false, error, orquestId);
+        const orquestIdMsg = orquestId ? `, orquestId=${orquestId}` : '';
+        console.log(`   ❌ BD actualizada: Id=${id} → isSent=0, error="${error}"${orquestIdMsg}`);
+      } catch (updateErr) {
+        console.warn(`⚠️ No se pudo actualizar Id=${id}: ${updateErr.message}`);
+      }
+    }
 
     console.log(`✅ [${timestamp}] Proceso completado`);
   } catch (err) {

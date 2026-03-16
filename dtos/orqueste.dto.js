@@ -1,8 +1,4 @@
-function mapClockguardTypeFromCheckType(checkType) {
-  // WORK / REST / OTHER*
-  // O = REST I = WORK
-  if (checkType === "O") return "REST";
-  if (checkType === "I") return "WORK";
+function mapClockguardTypeFromCheckType() {
   return "WORK";
 }
 
