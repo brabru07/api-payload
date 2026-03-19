@@ -9,6 +9,15 @@ async function enviarLote(url, batch, headers) {
   });
 }
 
+function esErrorIgnorable(mensaje) {
+  if (!mensaje) return false;
+  const normalizado = String(mensaje).trim().toLowerCase();
+  return (
+    normalizado === "error sin descripción" ||
+    normalizado.includes("clock_guard_duplicated")
+  );
+}
+
 /**
  * Envía los registros a Orquest en lotes y retorna resultados por registro.
  *
@@ -100,6 +109,13 @@ async function enviarAOrquest(payload) {
         // Capturar orquestId si existe (incluso en errores)
         const orquestId = r.id || r.orquestId || r.recordId || null;
 
+        if (esErrorIgnorable(mensajeError)) {
+          // Se trata como "envío exitoso" a nivel de proceso/BD.
+          // Igual se imprime para auditoría.
+          console.log(`   🟡 Ignorando error (se marca exitoso): "${mensajeError}" | clave=${clave}`);
+          continue;
+        }
+
         clavesFallidas.set(clave, { error: mensajeError, orquestId });
       }
 
@@ -107,7 +123,6 @@ async function enviarAOrquest(payload) {
       // La respuesta puede incluir un array de registros exitosos con su ID
       const registrosExitosos = response.data?.success || response.data?.successful || [];
       const clavesExitosas = new Map();
-
       if (Array.isArray(registrosExitosos) && registrosExitosos.length > 0) {
         for (const r of registrosExitosos) {
           const fechaISO = r.date instanceof Date

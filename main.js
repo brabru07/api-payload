@@ -39,8 +39,7 @@ let ejecutando = false;
 
 /**
  * Garantiza que el primer registro enviado por empleado sea IN.
- * - No modifica datos
- * - No elimina registros
+
  * - Solo reordena el lote en memoria
  */
 function asegurarPrimerINPorEmpleado(registros) {
