@@ -267,9 +267,213 @@ function EnvioManualPanel() {
   );
 }
 
+function ClockguardsExternosView() {
+  const hoy = new Date().toISOString().slice(0, 10);
+  const PRODUCT_IDS = [
+    "S_000006", "S_000007", "S_000010", "S_000012", "S_000014", "S_000016",
+    "S_000022", "S_000024", "S_000026", "S_000028", "S_000029", "S_000033",
+    "S_000034", "S_000035", "S_000037", "S_000039", "S_000040", "S_000041",
+    "S_000042", "S_000043", "S_000044", "S_000045", "S_000046", "S_000047",
+    "S_000048", "S_000049", "S_000050", "S_000051", "S_000052", "S_000053"
+  ];
+  const [startDate, setStartDate] = useState(hoy);
+  const [endDate, setEndDate] = useState(hoy);
+  const [selectedProductIds, setSelectedProductIds] = useState(PRODUCT_IDS);
+  const apiKey = (import.meta.env.VITE_ORQUEST_API_KEY || '').trim();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [resultado, setResultado] = useState(null);
+
+  const toggleProductId = (productId) => {
+    setSelectedProductIds((prev) =>
+      prev.includes(productId)
+        ? prev.filter((id) => id !== productId)
+        : [...prev, productId]
+    );
+  };
+
+  const seleccionarTodos = () => setSelectedProductIds(PRODUCT_IDS);
+  const limpiarSeleccion = () => setSelectedProductIds([]);
+
+  const consultar = async () => {
+    if (!startDate || !endDate) {
+      setError('Seleccioná startDate y endDate.');
+      return;
+    }
+    if (selectedProductIds.length === 0) {
+      setError('Seleccioná al menos un PRODUCT_ID.');
+      return;
+    }
+    if (!apiKey) {
+      setError('Falta configurar VITE_ORQUEST_API_KEY en frontend/.env');
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      // Orquest v2 espera LocalDate en formato YYYY-MM-DD (sin hora)
+      const params = new URLSearchParams({
+        from: startDate,
+        to: endDate,
+      });
+
+      const requests = selectedProductIds.map(async (productId) => {
+        const url = `/orquest-api/api/api/v2/businesses/MCDPRY/services/${productId}/clockguards?${params.toString()}`;
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${apiKey.trim()}`,
+            Accept: 'application/json',
+          },
+        });
+
+        let body = null;
+        try {
+          body = await response.json();
+        } catch {
+          body = null;
+        }
+
+        if (!response.ok) {
+          const errText = body?.message || JSON.stringify(body) || 'Error desconocido';
+          throw new Error(`HTTP ${response.status}: ${errText}`);
+        }
+
+        const rows = Array.isArray(body) ? body : [];
+        return rows.map((row) => ({ ...row, productId }));
+      });
+
+      const settled = await Promise.allSettled(requests);
+      const data = [];
+      const errors = [];
+
+      settled.forEach((item, index) => {
+        const productId = selectedProductIds[index];
+        if (item.status === 'fulfilled') {
+          data.push(...item.value);
+        } else {
+          errors.push({ productId, error: item.reason?.message || 'Error desconocido' });
+        }
+      });
+
+      setResultado({
+        totalServicios: selectedProductIds.length,
+        serviciosConError: errors.length,
+        totalRegistros: data.length,
+        data,
+        errors,
+      });
+    } catch (err) {
+      setError(err.message);
+      setResultado(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <section className="logs-container">
+      <div className="log-entry" style={{ padding: '1.25rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', marginBottom: '1rem' }}>
+          <div className="field-group">
+            <label className="field-label">startDate</label>
+            <input type="date" className="field-input" value={startDate} onChange={e => setStartDate(e.target.value)} />
+          </div>
+          <div className="field-group">
+            <label className="field-label">endDate</label>
+            <input type="date" className="field-input" value={endDate} onChange={e => setEndDate(e.target.value)} />
+          </div>
+        </div>
+
+        <div className="manual-result" style={{ marginBottom: '1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.75rem', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: '14px' }}>PRODUCT_IDS seleccionados: {selectedProductIds.length}</strong>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button className="btn" onClick={seleccionarTodos} disabled={loading}>Seleccionar todos</button>
+              <button className="btn" onClick={limpiarSeleccion} disabled={loading}>Limpiar</button>
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '0.5rem' }}>
+            {PRODUCT_IDS.map((id) => (
+              <label key={id} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px' }}>
+                <input
+                  type="checkbox"
+                  checked={selectedProductIds.includes(id)}
+                  onChange={() => toggleProductId(id)}
+                  disabled={loading}
+                />
+                {id}
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <button className={`btn primary-btn ${loading ? 'loading' : ''}`} onClick={consultar} disabled={loading}>
+          {loading ? 'Consultando...' : 'Consultar clockguards'}
+        </button>
+      </div>
+
+      {error && <div className="empty-state">{error}</div>}
+
+      {resultado && (
+        <div className="log-entry" style={{ padding: '1.25rem' }}>
+          <div className="result-stats" style={{ marginBottom: '1rem' }}>
+            <span className="result-stat">Servicios: {resultado.totalServicios}</span>
+            <span className="result-stat">Con error: {resultado.serviciosConError}</span>
+            <span className="result-stat">Registros unificados: {resultado.totalRegistros}</span>
+          </div>
+
+          {resultado.errors?.length > 0 && (
+            <div className="manual-result" style={{ marginBottom: '1rem', background: 'rgba(248, 81, 73, 0.08)', borderColor: 'rgba(248, 81, 73, 0.3)' }}>
+              {resultado.errors.map((item) => (
+                <div key={item.productId} style={{ color: 'var(--danger-color)', fontSize: '13px', marginBottom: '6px' }}>
+                  {item.productId}: {item.error}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {!resultado.data || resultado.data.length === 0 ? (
+            <div className="empty-state" style={{ padding: '1.5rem' }}>No hay marcaciones para el rango seleccionado.</div>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Servicio</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Empleado</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Location</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Tipo</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Fecha</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {resultado.data.map((row, index) => (
+                    <tr key={`${row.productId}-${row.id || row.employeeId || index}`}>
+                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.productId}</td>
+                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.employeeId || '-'}</td>
+                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.locationId || '-'}</td>
+                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.recordType || row.clockguardType || '-'}</td>
+                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>
+                        {row.date ? new Date(row.date).toLocaleString() : '-'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 // ─── App ──────────────────────────────────────────────────────────────────────
 function App() {
-  const [activeTab, setActiveTab] = useState('api'); // 'api' | 'db' | 'manual'
+  const [activeTab, setActiveTab] = useState('api'); // 'api' | 'db' | 'manual' | 'clockguards'
   const [logs, setLogs] = useState(null);
   const [dbData, setDbData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -279,6 +483,7 @@ function App() {
   const fetchLogs = async () => {
     setLoading(true);
     setError(null);
+    setResultado(null);
     try {
       const response = await fetch('/api/logs');
       if (!response.ok) throw new Error('Network error (logs)');
@@ -330,6 +535,7 @@ function App() {
     { id: 'api', label: 'Envíos a API' },
     { id: 'db', label: 'Envios a DB' },
     { id: 'manual', label: '⚡ Envío Manual' },
+    { id: 'clockguards', label: 'Clockguards Externos' },
   ];
 
   return (
@@ -370,7 +576,7 @@ function App() {
         </div>
 
         {/* Controls — solo para tabs con fetch */}
-        {activeTab !== 'manual' && (
+        {(activeTab === 'api' || activeTab === 'db') && (
           <section className="controls">
             <button onClick={refreshAll} className={`btn primary-btn ${loading ? 'loading' : ''}`} disabled={loading}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.59-8.21l-3.21 3.23" /></svg>
@@ -411,6 +617,11 @@ function App() {
           <section>
             <EnvioManualPanel />
           </section>
+        )}
+
+        {/* Tab: Clockguards externos */}
+        {activeTab === 'clockguards' && (
+          <ClockguardsExternosView />
         )}
       </main>
     </div>

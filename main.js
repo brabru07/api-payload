@@ -1,7 +1,7 @@
 const express = require("express");
 const path = require("path");
 const { obtenerMarcaciones, obtenerMarcacionesFiltradas, actualizarEstadoRegistro } = require("./repositories/marcaciones.repo");
-const { enviarAOrquest } = require("./services/orqueste.service");
+const { enviarAOrquest, obtenerClockguardsPorServicios } = require("./services/orqueste.service");
 const {
   mapClockguardTypeFromCheckType,
   mapRecordType,
@@ -27,6 +27,22 @@ app.get("/api/data", async (req, res) => {
     res.json(marcaciones);
   } catch (err) {
     console.error("Error fetching DB records for UI:", err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get("/api/clockguards", async (req, res) => {
+  const { from, to } = req.query;
+
+  if (!from || !to) {
+    return res.status(400).json({ error: "from y to son requeridos" });
+  }
+
+  try {
+    const resultado = await obtenerClockguardsPorServicios({ from, to });
+    res.json(resultado);
+  } catch (err) {
+    console.error("❌ Error consultando clockguards externos:", err.message);
     res.status(500).json({ error: err.message });
   }
 });

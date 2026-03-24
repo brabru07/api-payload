@@ -9,6 +9,12 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:3000',
         changeOrigin: true,
+      },
+      '/orquest-api': {
+        target: 'https://test.orquest.es',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (path) => path.replace(/^\/orquest-api/, ''),
       }
     }
   }

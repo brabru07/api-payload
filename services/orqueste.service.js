@@ -1,6 +1,13 @@
 const axios = require("axios");
 
 const BATCH_SIZE = 100;
+const PRODUCT_IDS = [
+  "S_000006", "S_000007", "S_000010", "S_000012", "S_000014", "S_000016",
+  "S_000022", "S_000024", "S_000026", "S_000028", "S_000029", "S_000033",
+  "S_000034", "S_000035", "S_000037", "S_000039", "S_000040", "S_000041",
+  "S_000042", "S_000043", "S_000044", "S_000045", "S_000046", "S_000047",
+  "S_000048", "S_000049", "S_000050", "S_000051", "S_000052", "S_000053"
+];
 
 async function enviarLote(url, batch, headers) {
   return axios.post(url, batch, {
@@ -208,6 +215,61 @@ async function enviarAOrquest(payload) {
   return resultado;
 }
 
+async function obtenerClockguardsPorServicios({ from, to }) {
+  const businessId = process.env.ORQUEST_BUSINESS_CODE || "MCDPRY";
+  const baseUrl = `https://test.orquest.es/api/api/v2/businesses/${businessId}/services`;
+  const headers = {
+    Authorization: `Bearer ${process.env.ORQUEST_API_KEY_TEST}`,
+    Accept: "application/json"
+  };
+
+  const requests = PRODUCT_IDS.map(async (productId) => {
+    const url = `${baseUrl}/${productId}/clockguards`;
+    const response = await axios.get(url, {
+      headers,
+      params: { from, to },
+      timeout: 60000
+    });
+
+    const items = Array.isArray(response.data) ? response.data : [];
+    return items.map((item) => ({
+      ...item,
+      productId
+    }));
+  });
+
+  const settled = await Promise.allSettled(requests);
+  const data = [];
+  const errors = [];
+
+  settled.forEach((result, index) => {
+    const productId = PRODUCT_IDS[index];
+    if (result.status === "fulfilled") {
+      data.push(...result.value);
+      return;
+    }
+
+    const error = result.reason;
+    let message = error?.message || "Error desconocido";
+    if (error?.response) {
+      message = `HTTP ${error.response.status}: ${JSON.stringify(error.response.data)}`;
+    }
+
+    errors.push({ productId, error: message });
+  });
+
+  return {
+    from,
+    to,
+    totalServicios: PRODUCT_IDS.length,
+    serviciosConError: errors.length,
+    totalRegistros: data.length,
+    data,
+    errors
+  };
+}
+
 module.exports = {
-  enviarAOrquest
+  enviarAOrquest,
+  obtenerClockguardsPorServicios
 };
