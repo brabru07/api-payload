@@ -1,6 +1,6 @@
 const express = require("express");
 const path = require("path");
-const { obtenerMarcaciones, actualizarEstadoRegistro } = require("./repositories/marcaciones.repo");
+const { obtenerMarcaciones, obtenerMarcacionesFiltradas, actualizarEstadoRegistro } = require("./repositories/marcaciones.repo");
 const { enviarAOrquest } = require("./services/orqueste.service");
 const {
   mapClockguardTypeFromCheckType,
@@ -31,6 +31,61 @@ app.get("/api/data", async (req, res) => {
   }
 });
 
+// Envío manual con filtros
+app.post("/api/envio-manual", express.json(), async (req, res) => {
+  const { fechaDesde, fechaHasta, locationId } = req.body;
+
+  if (!fechaDesde || !fechaHasta || !locationId) {
+    return res.status(400).json({ error: "fechaDesde, fechaHasta y locationId son requeridos" });
+  }
+
+  try {
+    if (!db.pool || !db.pool.connected) await db.connect();
+
+    const marcaciones = await obtenerMarcacionesFiltradas({ fechaDesde, fechaHasta, locationId });
+
+    if (!marcaciones.length) {
+      return res.json({ message: "No hay registros para enviar", exitosos: 0, fallidos: 0, duplicados: 0 });
+    }
+
+    const payloadOrquest = marcaciones.map((row) => ({
+      _id: row.Id,
+      employeeId: row.employeeId,
+      locationId: row.locationId,
+      clockguardType: mapClockguardTypeFromCheckType(row.recordType),
+      recordType: mapRecordType(row.recordType),
+      date: row.date,
+      lat: row.lat ?? 0,
+      lon: row.lon ?? 0,
+      device: row.device,
+      zoneId: row.zoneId ?? null,
+    }));
+
+    const payloadOrdenado = asegurarPrimerINPorEmpleado(payloadOrquest);
+    const resultado = await enviarAOrquest(payloadOrdenado);
+
+    for (const { id, orquestId } of resultado.exitosos) {
+      await actualizarEstadoRegistro(id, true, null, orquestId).catch(() => { });
+    }
+    for (const { id, error, orquestId } of resultado.fallidos) {
+      await actualizarEstadoRegistro(id, false, error, orquestId).catch(() => { });
+    }
+    for (const { id, error, orquestId } of resultado.duplicados) {
+      await actualizarEstadoRegistro(id, false, error, orquestId).catch(() => { });
+    }
+
+    res.json({
+      message: "Envío manual completado",
+      total: marcaciones.length,
+      exitosos: resultado.exitosos.length,
+      fallidos: resultado.fallidos.length,
+      duplicados: resultado.duplicados.length,
+    });
+  } catch (err) {
+    console.error("❌ Error en envío manual:", err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
 
 
 // 15 minutos
@@ -165,6 +220,20 @@ async function procesarMarcaciones() {
       }
     }
 
+    // 🔁 Actualizar registros duplicados (clock_guard_duplicated → isSent=0)
+    for (const { id, error, orquestId } of resultado.duplicados) {
+      try {
+        await actualizarEstadoRegistro(id, false, error, orquestId);
+        console.log(`   🔁 BD actualizada (duplicado): Id=${id} → isSent=0, error="${error}"`);
+      } catch (updateErr) {
+        console.warn(`⚠️ No se pudo actualizar Id=${id}: ${updateErr.message}`);
+      }
+    }
+
+    console.log(`\n🏁 Envío finalizado`);
+    console.log(`   ✅ Exitosos:   ${resultado.exitosos.length}`);
+    console.log(`   ❌ Fallidos:   ${resultado.fallidos.length}`);
+    console.log(`   🔁 Duplicados: ${resultado.duplicados.length}`);
     console.log(`✅ [${timestamp}] Proceso completado`);
   } catch (err) {
     console.error(`❌ [${timestamp}] Error:`, err.message);

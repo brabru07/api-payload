@@ -12,17 +12,21 @@ async function enviarLote(url, batch, headers) {
 function esErrorIgnorable(mensaje) {
   if (!mensaje) return false;
   const normalizado = String(mensaje).trim().toLowerCase();
-  return (
-    normalizado === "error sin descripción" ||
-    normalizado.includes("clock_guard_duplicated")
-  );
+  // Solo "Error sin descripción" es ignorable (se marca exitoso)
+  // clock_guard_duplicated se trata como fallido con isSent=0 y contador separado
+  return normalizado === "error sin descripción";
+}
+
+function esDuplicado(mensaje) {
+  if (!mensaje) return false;
+  return String(mensaje).toLowerCase().includes("clock_guard_duplicated");
 }
 
 /**
  * Envía los registros a Orquest en lotes y retorna resultados por registro.
  *
  * La API de Orquest retorna HTTP 200 con un array de los registros que
- * tuvieron error. Los registros que NO aparecen en ese array fueron exitosos.
+ * tuvieron error. Los registros que NO aparecen en ese array fueron exitosos OK.
  * La clave de matching es: employeeId + locationId + date (ISO string).
  *
  * @param {Array} payload - Registros a enviar. Cada uno debe incluir _id y _date.
@@ -31,7 +35,8 @@ function esErrorIgnorable(mensaje) {
 async function enviarAOrquest(payload) {
   const resultado = {
     exitosos: [],
-    fallidos: []
+    fallidos: [],
+    duplicados: []   // clock_guard_duplicated: isSent=0, contador separado
   };
 
   if (!Array.isArray(payload) || payload.length === 0) {
@@ -89,6 +94,9 @@ async function enviarAOrquest(payload) {
       // Construir clave de lookup para los que fallaron
       // Orquest devuelve date como ISO string
       const clavesFallidas = new Map();
+      // Clave → orquestId para registros con error ignorable (se tratan como exitosos)
+      const clavesIgnorables = new Map();
+
       for (const r of registrosConError) {
         // Normalizar la fecha a ISO string para comparar
         const fechaISO = r.date instanceof Date
@@ -111,8 +119,9 @@ async function enviarAOrquest(payload) {
 
         if (esErrorIgnorable(mensajeError)) {
           // Se trata como "envío exitoso" a nivel de proceso/BD.
-          // Igual se imprime para auditoría.
-          console.log(`   🟡 Ignorando error (se marca exitoso): "${mensajeError}" | clave=${clave}`);
+          // Se guarda el orquestId para actualizarlo en la BD.
+          console.log(`   🟡 Ignorando error (se marca exitoso): "${mensajeError}" | clave=${clave} | orquestId=${orquestId || 'N/A'}`);
+          clavesIgnorables.set(clave, orquestId);
           continue;
         }
 
@@ -146,13 +155,29 @@ async function enviarAOrquest(payload) {
 
         if (clavesFallidas.has(clave)) {
           const fallidoData = clavesFallidas.get(clave);
-          resultado.fallidos.push({
+          // Separar duplicados del resto de fallidos
+          if (esDuplicado(fallidoData.error)) {
+            resultado.duplicados.push({
+              id: meta._id,
+              error: fallidoData.error,
+              orquestId: fallidoData.orquestId
+            });
+          } else {
+            resultado.fallidos.push({
+              id: meta._id,
+              error: fallidoData.error,
+              orquestId: fallidoData.orquestId
+            });
+          }
+        } else if (clavesIgnorables.has(clave)) {
+          // Error ignorable ("Error sin descripción") → exitoso con orquestId
+          const orquestId = clavesIgnorables.get(clave);
+          resultado.exitosos.push({
             id: meta._id,
-            error: fallidoData.error,
-            orquestId: fallidoData.orquestId
+            orquestId: orquestId
           });
         } else {
-          // Registro exitoso
+          // Registro exitoso normal
           const orquestId = clavesExitosas.get(clave) || null;
           resultado.exitosos.push({
             id: meta._id,
@@ -179,10 +204,6 @@ async function enviarAOrquest(payload) {
       }
     }
   }
-
-  console.log("🏁 Envío finalizado");
-  console.log(`   ✅ Exitosos: ${resultado.exitosos.length}`);
-  console.log(`   ❌ Fallidos: ${resultado.fallidos.length}`);
 
   return resultado;
 }

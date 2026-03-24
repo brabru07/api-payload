@@ -6,7 +6,7 @@ async function obtenerMarcaciones() {
   }
 
   const result = await db.pool.request().query(`
-SELECT TOP 500
+SELECT top 500
     Id,
     employeeId,
     locationId,
@@ -23,9 +23,9 @@ SELECT TOP 500
     sentAt,
     createdAt
 FROM dbo.OrquestClockguardRecords
-WHERE isSent = 0
-AND locationId = '33'
-AND checktime >= DATEADD(MINUTE, -150000, GETDATE())
+WHERE checktime >= DATEADD(MINUTE, -150000, GETDATE())
+AND orquestId is not null 
+and error  = 'Error sin descripción'
 ORDER BY checktime ASC;
   `);
 
@@ -88,8 +88,68 @@ async function registrarCreacion(orquestId) {
   `);
 }
 
+/**
+ * Obtiene marcaciones filtradas por rango de fecha y locationId para envíos manuales.
+ * @param {string} fechaDesde - ISO string o Date inicio del rango
+ * @param {string} fechaHasta - ISO string o Date fin del rango
+ * @param {string|string[]} locationId - ID o array de IDs del local/tienda
+ */
+async function obtenerMarcacionesFiltradas({ fechaDesde, fechaHasta, locationId }) {
+  if (!db.pool) {
+    throw new Error("La base de datos no está conectada");
+  }
+
+  const request = db.pool.request();
+  request.input("fechaDesde", new Date(fechaDesde));
+  request.input("fechaHasta", new Date(fechaHasta));
+
+  // Soporte para uno o múltiples locationIds
+  const locationIds = Array.isArray(locationId) ? locationId : [locationId];
+  const locationParams = locationIds.map((id, i) => {
+    request.input(`locationId${i}`, id);
+    return `@locationId${i}`;
+  });
+  const locationInClause = locationParams.join(", ");
+
+  const result = await request.query(`
+    WITH MarcacionesUnicas AS (
+      SELECT
+        Id,
+        employeeId,
+        locationId,
+        clockguardType,
+        recordType,
+        checktime AS date,
+        lat,
+        lon,
+        device,
+        zoneId,
+        orquestId,
+        error,
+        isSent,
+        sentAt,
+        createdAt,
+        ROW_NUMBER() OVER (
+          PARTITION BY employeeId, checktime
+          ORDER BY Id DESC
+        ) AS rn
+      FROM dbo.OrquestClockguardRecords
+      WHERE checktime >= @fechaDesde
+        AND checktime <= @fechaHasta
+        AND locationId IN (${locationInClause})
+    )
+    SELECT *
+    FROM MarcacionesUnicas
+    WHERE rn = 1
+    ORDER BY date ASC;
+  `);
+
+  return result.recordset;
+}
+
 module.exports = {
   obtenerMarcaciones,
+  obtenerMarcacionesFiltradas,
   actualizarEstadoRegistro,
   registrarCreacion,
 };
