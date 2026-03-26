@@ -24,9 +24,8 @@ SELECT top 10
     createdAt
 FROM dbo.OrquestClockguardRecords
 WHERE checktime >= DATEADD(MINUTE, -150000, GETDATE())
-AND orquestId is  null 
-and isSent ='1'
-and locationId = '42'
+and sentAt is null
+and locationId = '06'
 ORDER BY checktime ASC;
   `);
 

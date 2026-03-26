@@ -3,6 +3,11 @@ import React, { useState, useEffect } from 'react';
 // ─── LogEntry ────────────────────────────────────────────────────────────────
 function LogEntry({ log, index }) {
   const [isOpen, setIsOpen] = useState(index === 0);
+  const [openLocations, setOpenLocations] = useState({});
+
+  const toggleLocation = (locId) => {
+    setOpenLocations((prev) => ({ ...prev, [locId]: !prev[locId] }));
+  };
 
   const byLocation = {};
   log.payload.forEach(record => {
@@ -44,16 +49,23 @@ function LogEntry({ log, index }) {
                 <span className="location-stats">{records.length} records</span>
               </div>
               <div className="records-preview">
-                {records.slice(0, 5).map((r, i) => (
+                {(openLocations[locId] ? records : records.slice(0, 5)).map((r, i) => (
                   <div key={i} className="record-item">
                     <span className="record-user">{r.employeeId || 'Unknown'}</span>
                     <span className={`record-type ${r.recordType === 'IN' ? 'type-in' : 'type-out'}`}>{r.recordType}</span>
                     <span className="record-time">{new Date(r.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                   </div>
                 ))}
-                {records.length > 5 && (
+                {records.length > 5 && !openLocations[locId] && (
                   <div style={{ textAlign: 'center', fontSize: '12px', color: 'var(--text-secondary)', marginTop: '8px' }}>
                     +{records.length - 5} más
+                  </div>
+                )}
+                {records.length > 5 && (
+                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: '10px' }}>
+                    <button className="btn" onClick={() => toggleLocation(locId)}>
+                      {openLocations[locId] ? 'Ver menos' : 'Ver todas'}
+                    </button>
                   </div>
                 )}
               </div>
@@ -442,23 +454,27 @@ function ClockguardsExternosView() {
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                 <thead>
                   <tr>
-                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Servicio</th>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Empleado</th>
-                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Location</th>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Tipo</th>
-                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Fecha</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Check-Time</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>ClockguardType</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Device IN</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Device OUT</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Orquest ID</th>
                   </tr>
                 </thead>
                 <tbody>
                   {resultado.data.map((row, index) => (
-                    <tr key={`${row.productId}-${row.id || row.employeeId || index}`}>
-                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.productId}</td>
+                    <tr key={`${row.orquestId || row.id || row.employeeId || 'row'}-${index}`}>
                       <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.employeeId || '-'}</td>
-                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.locationId || '-'}</td>
-                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.recordType || row.clockguardType || '-'}</td>
+                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.type || '-'}</td>
                       <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>
-                        {row.date ? new Date(row.date).toLocaleString() : '-'}
+                        {row.checkIn ? new Date(row.checkIn).toLocaleString() : '-'}
                       </td>
+                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.clockguardType || '-'}</td>
+                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.deviceIn || '-'}</td>
+                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.deviceOut || '-'}</td>
+                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.orquestId ?? row.id ?? '-'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -483,7 +499,6 @@ function App() {
   const fetchLogs = async () => {
     setLoading(true);
     setError(null);
-    setResultado(null);
     try {
       const response = await fetch('/api/logs');
       if (!response.ok) throw new Error('Network error (logs)');
