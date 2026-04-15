@@ -6,7 +6,7 @@ async function obtenerMarcaciones() {
   }
 
   const result = await db.pool.request().query(`
-SELECT top 10
+SELECT 
     Id,
     employeeId,
     locationId,
@@ -23,10 +23,8 @@ SELECT top 10
     sentAt,
     createdAt
 FROM dbo.OrquestClockguardRecords
-WHERE checktime >= DATEADD(MINUTE, -150000, GETDATE())
-and sentAt is null
-and locationId = '06'
-ORDER BY checktime ASC;
+WHERE checktime >= DATEADD(DAY, -13, GETDATE())
+and locationId =  '22'
   `);
 
   return result.recordset;

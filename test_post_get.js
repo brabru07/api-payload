@@ -2,7 +2,7 @@ require('dotenv').config();
 const axios = require('axios');
 
 async function testPostAndGet() {
-  const baseUrl = "https://test.orquest.es";
+  const baseUrl = "https://api-test.orquest.es";
   const urlPost = `${baseUrl}/api/api/v1/import/business/${process.env.ORQUEST_BUSINESS_ID}/clockguardrecords`;
   
   const headers = {

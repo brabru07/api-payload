@@ -3,11 +3,6 @@ import React, { useState, useEffect } from 'react';
 // ─── LogEntry ────────────────────────────────────────────────────────────────
 function LogEntry({ log, index }) {
   const [isOpen, setIsOpen] = useState(index === 0);
-  const [openLocations, setOpenLocations] = useState({});
-
-  const toggleLocation = (locId) => {
-    setOpenLocations((prev) => ({ ...prev, [locId]: !prev[locId] }));
-  };
 
   const byLocation = {};
   log.payload.forEach(record => {
@@ -49,23 +44,16 @@ function LogEntry({ log, index }) {
                 <span className="location-stats">{records.length} records</span>
               </div>
               <div className="records-preview">
-                {(openLocations[locId] ? records : records.slice(0, 5)).map((r, i) => (
+                {records.slice(0, 5).map((r, i) => (
                   <div key={i} className="record-item">
                     <span className="record-user">{r.employeeId || 'Unknown'}</span>
                     <span className={`record-type ${r.recordType === 'IN' ? 'type-in' : 'type-out'}`}>{r.recordType}</span>
                     <span className="record-time">{new Date(r.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                   </div>
                 ))}
-                {records.length > 5 && !openLocations[locId] && (
+                {records.length > 5 && (
                   <div style={{ textAlign: 'center', fontSize: '12px', color: 'var(--text-secondary)', marginTop: '8px' }}>
                     +{records.length - 5} más
-                  </div>
-                )}
-                {records.length > 5 && (
-                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: '10px' }}>
-                    <button className="btn" onClick={() => toggleLocation(locId)}>
-                      {openLocations[locId] ? 'Ver menos' : 'Ver todas'}
-                    </button>
                   </div>
                 )}
               </div>
@@ -332,7 +320,7 @@ function ClockguardsExternosView() {
       });
 
       const requests = selectedProductIds.map(async (productId) => {
-        const url = `/orquest-api/api/api/v2/businesses/MCDPRY/services/${productId}/clockguards?${params.toString()}`;
+        const url = `/orquest-api/api/v2/businesses/MCDPRY/services/${productId}/clockguards?${params.toString()}`;
         const response = await fetch(url, {
           method: 'GET',
           headers: {
@@ -456,8 +444,7 @@ function ClockguardsExternosView() {
                   <tr>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Empleado</th>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Tipo</th>
-                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Check-Time</th>
-                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>ClockguardType</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Check-Type</th>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Device IN</th>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Device OUT</th>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Orquest ID</th>
@@ -471,7 +458,6 @@ function ClockguardsExternosView() {
                       <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>
                         {row.checkIn ? new Date(row.checkIn).toLocaleString() : '-'}
                       </td>
-                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.clockguardType || '-'}</td>
                       <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.deviceIn || '-'}</td>
                       <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.deviceOut || '-'}</td>
                       <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.orquestId ?? row.id ?? '-'}</td>

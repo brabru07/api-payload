@@ -51,8 +51,8 @@ async function enviarAOrquest(payload) {
     return resultado;
   }
 
-  const baseUrl = "https://test.orquest.es";
-  const url = `${baseUrl}/api/api/v1/import/business/${process.env.ORQUEST_BUSINESS_ID}/clockguardrecords`;
+  const baseUrl = "https://api-test.orquest.es";
+  const url = `${baseUrl}/api/v1/import/business/${process.env.ORQUEST_BUSINESS_ID}/clockguardrecords`;
 
   const headers = {
     Authorization: `Bearer ${process.env.ORQUEST_API_KEY_TEST}`,
@@ -217,7 +217,7 @@ async function enviarAOrquest(payload) {
 
 async function obtenerClockguardsPorServicios({ from, to }) {
   const businessId = process.env.ORQUEST_BUSINESS_CODE || "MCDPRY";
-  const baseUrl = `https://test.orquest.es/api/api/v2/businesses/${businessId}/services`;
+  const baseUrl = `https://api-test.orquest.es/api/v2/businesses/${businessId}/services`;
   const headers = {
     Authorization: `Bearer ${process.env.ORQUEST_API_KEY_TEST}`,
     Accept: "application/json"

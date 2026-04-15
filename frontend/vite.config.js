@@ -11,7 +11,7 @@ export default defineConfig({
         changeOrigin: true,
       },
       '/orquest-api': {
-        target: 'https://test.orquest.es',
+        target: 'https://api-test.orquest.es',
         changeOrigin: true,
         secure: true,
         rewrite: (path) => path.replace(/^\/orquest-api/, ''),

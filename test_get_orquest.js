@@ -2,7 +2,7 @@ require('dotenv').config();
 const axios = require('axios');
 
 async function testGet() {
-  const baseUrl = process.env.ORQUEST_BASE_URL || "https://test.orquest.es";
+  const baseUrl = process.env.ORQUEST_BASE_URL || "https://api-test.orquest.es";
   const serviceId = "S_000040"; // We know locationId '40' exists
   const from = "2026-03-01";
   const to = "2026-03-28";
