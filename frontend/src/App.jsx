@@ -200,7 +200,7 @@ function EnvioManualPanel() {
     <div className="log-entry" style={{ padding: '1.5rem' }}>
       <div className="log-time" style={{ marginBottom: '1.25rem' }}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-        <span style={{ fontWeight: 600, fontSize: '16px' }}>Envío Manual</span>
+        <span style={{ fontWeight: 600, fontSize: '16px' }}>Envío Manual de Lote (por Location)</span>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', marginBottom: '1.25rem' }}>
@@ -260,6 +260,148 @@ function EnvioManualPanel() {
             <span className="result-stat" style={{ color: 'var(--danger-color)' }}>❌ Fallidos: {resultado.fallidos}</span>
             <span className="result-stat" style={{ color: 'var(--warning-color)' }}>🔁 Duplicados: {resultado.duplicados}</span>
             <span className="result-stat" style={{ color: 'var(--text-secondary)' }}>📦 Total: {resultado.total}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Panel de Envío Individual ────────────────────────────────────────────────
+function EnvioIndividualPanel() {
+  // Ajuste de fecha al formato datetime-local "YYYY-MM-DDThh:mm"
+  const now = new Date();
+  // Compensar timezone local para que el string coincida con hora local
+  const offsetMs = now.getTimezoneOffset() * 60 * 1000;
+  const localIso = new Date(now.getTime() - offsetMs).toISOString().slice(0, 16);
+
+  const camposVacio = {
+    employeeId: '',
+    locationId: '',
+    clockguardType: 'WORK',
+    recordType: 'IN',
+    date: localIso
+  };
+
+  const [campos, setCampos] = useState(camposVacio);
+  const [loading, setLoading] = useState(false);
+  const [resultado, setResultado] = useState(null);
+  const [error, setError] = useState(null);
+
+  const handleChange = (e) => {
+    setCampos({ ...campos, [e.target.name]: e.target.value });
+  };
+
+  const ejecutar = async () => {
+    setLoading(true);
+    setError(null);
+    setResultado(null);
+
+    // Validar date
+    if (!campos.date) {
+      setError('La fecha es obligatoria.');
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const formatISO = new Date(campos.date).toISOString();
+
+      const payload = {
+        ...campos,
+        date: formatISO
+      };
+
+      const res = await fetch('/api/envio-manual/registro', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        let errMsg = data.error || 'Error desconocido';
+        if (data.faltantes) {
+          errMsg += ` Faltan: ${data.faltantes.join(', ')}`;
+        }
+        throw new Error(errMsg);
+      }
+      setResultado(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="log-entry" style={{ padding: '1.5rem' }}>
+      <div className="log-time" style={{ marginBottom: '1.25rem' }}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
+        <span style={{ fontWeight: 600, fontSize: '16px' }}>Envío Manual (Registro Individual)</span>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '1rem', marginBottom: '1.25rem' }}>
+        <div className="field-group">
+          <label className="field-label">CI del Empleado</label>
+          <input name="employeeId" type="text" className="field-input" value={campos.employeeId} onChange={handleChange} placeholder="ej. 12345" />
+        </div>
+        <div className="field-group">
+          <label className="field-label">Sucursal/Tienda</label>
+          <input name="locationId" type="text" className="field-input" value={campos.locationId} onChange={handleChange} placeholder="ej. 22" />
+        </div>
+        <div className="field-group">
+          <label className="field-label"> Tipo de Marcacion</label>
+          <select name="clockguardType" className="field-input" value={campos.clockguardType} onChange={handleChange}>
+            <option value="WORK">WORK</option>
+            <option value="REST">REST</option>
+            <option value="OTHER">OTHER</option>
+          </select>
+        </div>
+        <div className="field-group">
+          <label className="field-label">Tipo de registro</label>
+          <select name="recordType" className="field-input" value={campos.recordType} onChange={handleChange}>
+            <option value="IN">IN</option>
+            <option value="OUT">OUT</option>
+          </select>
+        </div>
+        <div className="field-group">
+          <label className="field-label">Fecha y hora</label>
+          <input name="date" type="datetime-local" className="field-input" value={campos.date} onChange={handleChange} />
+        </div>
+      </div>
+
+      <button
+        className={`btn primary-btn ${loading ? 'loading' : ''}`}
+        onClick={ejecutar}
+        disabled={loading}
+        style={{ minWidth: '160px' }}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" /></svg>
+        {loading ? 'Enviando...' : 'Enviar Registro'}
+      </button>
+
+      {error && (
+        <div className="manual-result" style={{ background: 'rgba(248, 81, 73, 0.08)', borderColor: 'rgba(248, 81, 73, 0.3)', marginTop: '1rem' }}>
+          <span style={{ color: 'var(--danger-color)' }}>❌ {error}</span>
+        </div>
+      )}
+
+      {resultado && (
+        <div className="manual-result" style={{ marginTop: '1rem' }}>
+          <div style={{ fontWeight: 600, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+            Resultados del envío Individual:
+          </div>
+          <div className="result-stats">
+            <span className="result-stat" style={{ color: 'var(--text-secondary)' }}>🆔 Orquest ID: {resultado.orquestId ?? '-'}</span>
+            <span className="result-stat" style={{
+              color: resultado.estado === 'exito' ? 'var(--success-color)' :
+                resultado.estado === 'duplicado' ? 'var(--warning-color)' : 'var(--danger-color)'
+            }}>
+              {resultado.estado === 'exito' ? '✅ Éxito' :
+                resultado.estado === 'duplicado' ? '🔁 Duplicado' : '❌ Error'}
+            </span>
+            {resultado.error && <span className="result-stat" style={{ color: 'var(--danger-color)' }}>{resultado.error}</span>}
           </div>
         </div>
       )}
@@ -615,8 +757,9 @@ function App() {
 
         {/* Tab: Envío Manual */}
         {activeTab === 'manual' && (
-          <section>
+          <section style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
             <EnvioManualPanel />
+            <EnvioIndividualPanel />
           </section>
         )}
 

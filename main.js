@@ -6,6 +6,7 @@ const {
   mapClockguardTypeFromCheckType,
   mapRecordType,
 } = require("./dtos/orqueste.dto");
+const { registrarEnvio } = require("./services/logger.service");
 const db = require("./database");
 
 // Frontend server config
@@ -82,12 +83,15 @@ app.post("/api/envio-manual", express.json(), async (req, res) => {
 
     for (const { id, orquestId } of resultado.exitosos) {
       await actualizarEstadoRegistro(id, true, null, orquestId).catch(() => { });
+      registrarEnvio(id, "exito", orquestId ? `orquestId=${orquestId}` : "ok");
     }
     for (const { id, error, orquestId } of resultado.fallidos) {
       await actualizarEstadoRegistro(id, false, error, orquestId).catch(() => { });
+      registrarEnvio(id, "error", error);
     }
     for (const { id, error, orquestId } of resultado.duplicados) {
       await actualizarEstadoRegistro(id, false, error, orquestId).catch(() => { });
+      registrarEnvio(id, "duplicado", error);
     }
 
     res.json({
@@ -100,6 +104,95 @@ app.post("/api/envio-manual", express.json(), async (req, res) => {
   } catch (err) {
     console.error("❌ Error en envío manual:", err.message);
     res.status(500).json({ error: err.message });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────
+// Envío manual de UN registro individual (con validación)
+// ─────────────────────────────────────────────────────────────
+const CAMPOS_OBLIGATORIOS = [
+  "employeeId", "locationId", "clockguardType",
+  "recordType", "date"
+];
+
+app.post("/api/envio-manual/registro", express.json(), async (req, res) => {
+  const body = req.body || {};
+
+  // Validar campos obligatorios
+  const faltantes = CAMPOS_OBLIGATORIOS.filter(
+    (campo) => body[campo] === undefined || body[campo] === null || body[campo] === ""
+  );
+  if (faltantes.length > 0) {
+    return res.status(400).json({
+      error: "Campos obligatorios faltantes",
+      faltantes,
+    });
+  }
+
+  // _dbId es opcional: si viene, se usa para actualizar la BD después del envío
+  const { _dbId, ...camposOrquest } = body;
+
+  // Construir payload con _id interno (para el matching en enviarAOrquest)
+  // Si no hay _dbId, usamos una clave compuesta como referencia
+  const _id = _dbId ?? `manual_${camposOrquest.employeeId}_${Date.now()}`;
+
+  const registro = {
+    _id,
+    ...camposOrquest,
+    lat: camposOrquest.lat !== undefined ? camposOrquest.lat : 0,
+    lon: camposOrquest.lon !== undefined ? camposOrquest.lon : 0,
+    device: camposOrquest.device || "Manual UI",
+    zoneId: camposOrquest.zoneId || null
+  };
+
+  try {
+    const resultado = await enviarAOrquest([registro]);
+
+    const esExitoso  = resultado.exitosos.length > 0;
+    const esDuplicado = resultado.duplicados.length > 0;
+    const esFallido  = resultado.fallidos.length > 0;
+
+    let estado, detalleError, orquestId;
+
+    if (esExitoso) {
+      estado    = "exito";
+      orquestId = resultado.exitosos[0].orquestId;
+    } else if (esDuplicado) {
+      estado     = "duplicado";
+      detalleError = resultado.duplicados[0].error;
+      orquestId  = resultado.duplicados[0].orquestId;
+    } else {
+      estado     = "error";
+      detalleError = resultado.fallidos[0]?.error ?? "Error desconocido";
+      orquestId  = resultado.fallidos[0]?.orquestId ?? null;
+    }
+
+    // Actualizar BD solo si tenemos un _dbId numérico real
+    if (_dbId !== undefined && _dbId !== null) {
+      const exitoBD = estado === "exito";
+      await actualizarEstadoRegistro(
+        _dbId,
+        exitoBD,
+        exitoBD ? null : detalleError,
+        orquestId
+      ).catch((err) => console.warn(`⚠️ No se pudo actualizar BD para _dbId=${_dbId}: ${err.message}`));
+    }
+
+    // Log del envío
+    registrarEnvio(_id, estado, detalleError ?? orquestId ?? "ok");
+
+    console.log(`📝 Envío individual | id=${_id} | estado=${estado}`);
+
+    return res.json({
+      id: _id,
+      estado,
+      orquestId: orquestId ?? null,
+      error: detalleError ?? null,
+    });
+  } catch (err) {
+    console.error("❌ Error en envío individual:", err.message);
+    registrarEnvio(_id, "error", err.message);
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -220,6 +313,7 @@ async function procesarMarcaciones() {
       try {
         await actualizarEstadoRegistro(id, true, null, orquestId);
         console.log(`   ✅ BD actualizada: Id=${id} → isSent=1, orquestId=${orquestId || 'N/A'}`);
+        registrarEnvio(id, "exito", orquestId ? `orquestId=${orquestId}` : "ok");
       } catch (updateErr) {
         console.warn(`⚠️ No se pudo actualizar Id=${id}: ${updateErr.message}`);
       }
@@ -231,6 +325,7 @@ async function procesarMarcaciones() {
         await actualizarEstadoRegistro(id, false, error, orquestId);
         const orquestIdMsg = orquestId ? `, orquestId=${orquestId}` : '';
         console.log(`   ❌ BD actualizada: Id=${id} → isSent=0, error="${error}"${orquestIdMsg}`);
+        registrarEnvio(id, "error", error);
       } catch (updateErr) {
         console.warn(`⚠️ No se pudo actualizar Id=${id}: ${updateErr.message}`);
       }
@@ -241,6 +336,7 @@ async function procesarMarcaciones() {
       try {
         await actualizarEstadoRegistro(id, false, error, orquestId);
         console.log(`   🔁 BD actualizada (duplicado): Id=${id} → isSent=0, error="${error}"`);
+        registrarEnvio(id, "duplicado", error);
       } catch (updateErr) {
         console.warn(`⚠️ No se pudo actualizar Id=${id}: ${updateErr.message}`);
       }

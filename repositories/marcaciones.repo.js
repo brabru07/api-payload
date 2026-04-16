@@ -23,8 +23,9 @@ SELECT
     sentAt,
     createdAt
 FROM dbo.OrquestClockguardRecords
-WHERE checktime >= DATEADD(DAY, -13, GETDATE())
+WHERE checktime >= DATEADD(DAY, -1, GETDATE())
 and locationId =  '22'
+
   `);
 
   return result.recordset;
