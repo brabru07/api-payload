@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 // ─── LogEntry ────────────────────────────────────────────────────────────────
 function LogEntry({ log, index }) {
   const [isOpen, setIsOpen] = useState(index === 0);
+  const [expandedLocations, setExpandedLocations] = useState({});
 
   const byLocation = {};
   log.payload.forEach(record => {
@@ -11,6 +12,12 @@ function LogEntry({ log, index }) {
   });
 
   const dateObj = new Date(log.timestamp);
+  const toggleLocation = (locationId) => {
+    setExpandedLocations((prev) => ({
+      ...prev,
+      [locationId]: !prev[locationId],
+    }));
+  };
 
   return (
     <div className="log-entry">
@@ -44,7 +51,7 @@ function LogEntry({ log, index }) {
                 <span className="location-stats">{records.length} records</span>
               </div>
               <div className="records-preview">
-                {records.slice(0, 5).map((r, i) => (
+                {(expandedLocations[locId] ? records : records.slice(0, 5)).map((r, i) => (
                   <div key={i} className="record-item">
                     <span className="record-user">{r.employeeId || 'Unknown'}</span>
                     <span className={`record-type ${r.recordType === 'IN' ? 'type-in' : 'type-out'}`}>{r.recordType}</span>
@@ -52,8 +59,12 @@ function LogEntry({ log, index }) {
                   </div>
                 ))}
                 {records.length > 5 && (
-                  <div style={{ textAlign: 'center', fontSize: '12px', color: 'var(--text-secondary)', marginTop: '8px' }}>
-                    +{records.length - 5} más
+                  <div style={{ textAlign: 'center', marginTop: '10px' }}>
+                    <button className="btn" onClick={() => toggleLocation(locId)}>
+                      {expandedLocations[locId]
+                        ? 'Ver menos'
+                        : `Ver más (${records.length - 5} restantes)`}
+                    </button>
                   </div>
                 )}
               </div>
@@ -200,7 +211,7 @@ function EnvioManualPanel() {
     <div className="log-entry" style={{ padding: '1.5rem' }}>
       <div className="log-time" style={{ marginBottom: '1.25rem' }}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-        <span style={{ fontWeight: 600, fontSize: '16px' }}>Envío Manual de Lote (por Location)</span>
+        <span style={{ fontWeight: 600, fontSize: '16px' }}>Envío Manual</span>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', marginBottom: '1.25rem' }}>
