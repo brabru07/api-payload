@@ -9,6 +9,17 @@ const PRODUCT_IDS = [
   "S_000048", "S_000049", "S_000050", "S_000051", "S_000052", "S_000053"
 ];
 
+function normalizarFechaOrquest(valor) {
+  if (!valor) return valor;
+
+  if (valor instanceof Date) {
+    return Number.isNaN(valor.getTime()) ? valor : valor.toISOString();
+  }
+
+  const fecha = new Date(valor);
+  return Number.isNaN(fecha.getTime()) ? String(valor) : fecha.toISOString();
+}
+
 async function enviarLote(url, batch, headers) {
   return axios.post(url, batch, {
     headers,
@@ -76,11 +87,14 @@ async function enviarAOrquest(payload) {
       _id: r._id,
       employeeId: r.employeeId,
       locationId: r.locationId,
-      date: r.date instanceof Date ? r.date.toISOString() : r.date,
+      date: normalizarFechaOrquest(r.date),
     }));
 
-    // Limpiar campos internos antes de enviar a la API
-    const batchSinMeta = batch.map(({ _id, ...rest }) => rest);
+    // Normalizar la fecha antes de enviar para igualar el flujo manual individual.
+    const batchSinMeta = batch.map(({ _id, ...rest }) => ({
+      ...rest,
+      date: normalizarFechaOrquest(rest.date),
+    }));
 
     console.log(`➡️ Enviando lote ${i + 1}/${totalBatches} (${batch.length} registros)`);
 
@@ -106,9 +120,7 @@ async function enviarAOrquest(payload) {
 
       for (const r of registrosConError) {
         // Normalizar la fecha a ISO string para comparar
-        const fechaISO = r.date instanceof Date
-          ? r.date.toISOString()
-          : String(r.date);
+        const fechaISO = normalizarFechaOrquest(r.date);
         const clave = `${r.employeeId}|${r.locationId}|${fechaISO}`;
 
         // Capturar el mensaje de error real
@@ -141,9 +153,7 @@ async function enviarAOrquest(payload) {
       const clavesExitosas = new Map();
       if (Array.isArray(registrosExitosos) && registrosExitosos.length > 0) {
         for (const r of registrosExitosos) {
-          const fechaISO = r.date instanceof Date
-            ? r.date.toISOString()
-            : String(r.date);
+          const fechaISO = normalizarFechaOrquest(r.date);
           const clave = `${r.employeeId}|${r.locationId}|${fechaISO}`;
           // El orquestId puede venir como 'id', 'orquestId', o 'recordId'
           const orquestId = r.id || r.orquestId || r.recordId;
@@ -155,9 +165,7 @@ async function enviarAOrquest(payload) {
 
       // Clasificar cada registro del lote
       for (const meta of metaBatch) {
-        const fechaISO = meta.date instanceof Date
-          ? meta.date.toISOString()
-          : String(meta.date);
+        const fechaISO = normalizarFechaOrquest(meta.date);
         const clave = `${meta.employeeId}|${meta.locationId}|${fechaISO}`;
 
         if (clavesFallidas.has(clave)) {

@@ -148,23 +148,23 @@ app.post("/api/envio-manual/registro", express.json(), async (req, res) => {
   try {
     const resultado = await enviarAOrquest([registro]);
 
-    const esExitoso  = resultado.exitosos.length > 0;
+    const esExitoso = resultado.exitosos.length > 0;
     const esDuplicado = resultado.duplicados.length > 0;
-    const esFallido  = resultado.fallidos.length > 0;
+    const esFallido = resultado.fallidos.length > 0;
 
     let estado, detalleError, orquestId;
 
     if (esExitoso) {
-      estado    = "exito";
+      estado = "exito";
       orquestId = resultado.exitosos[0].orquestId;
     } else if (esDuplicado) {
-      estado     = "duplicado";
+      estado = "duplicado";
       detalleError = resultado.duplicados[0].error;
-      orquestId  = resultado.duplicados[0].orquestId;
+      orquestId = resultado.duplicados[0].orquestId;
     } else {
-      estado     = "error";
+      estado = "error";
       detalleError = resultado.fallidos[0]?.error ?? "Error desconocido";
-      orquestId  = resultado.fallidos[0]?.orquestId ?? null;
+      orquestId = resultado.fallidos[0]?.orquestId ?? null;
     }
 
     // Actualizar BD solo si tenemos un _dbId numérico real

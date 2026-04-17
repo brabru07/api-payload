@@ -5,7 +5,11 @@ async function obtenerMarcaciones() {
     throw new Error("La base de datos no está conectada");
   }
 
-  const result = await db.pool.request().query(`
+  const locationId = process.env.DEFAULT_LOCATION_ID || "22";
+  const request = db.pool.request();
+  request.input("locationId", locationId);
+
+  const result = await request.query(`
 SELECT 
     Id,
     employeeId,
@@ -22,10 +26,19 @@ SELECT
     isSent,
     sentAt,
     createdAt
-FROM dbo.OrquestClockguardRecords
-WHERE checktime >= DATEADD(DAY, -1, GETDATE())
-and locationId =  '22'
-
+FROM dbo.OrquestClockguardRecords AS main
+WHERE checktime >= DATEADD(DAY, -15, GETDATE())
+    AND locationId = '07'
+    and employeeId = '5054251'
+        AND NOT EXISTS (
+        SELECT 1
+        FROM dbo.OrquestClockguardRecords AS dup
+        WHERE dup.employeeId   = main.employeeId
+          AND dup.recordType   = main.recordType
+          AND dup.Id           < main.Id
+          AND dup.checktime   >= DATEADD(MINUTE, -2, main.checktime)
+          AND dup.checktime    < main.checktime
+    )
   `);
 
   return result.recordset;
@@ -118,7 +131,7 @@ async function obtenerMarcacionesFiltradas({ fechaDesde, fechaHasta, locationId 
         locationId,
         clockguardType,
         recordType,
-        checktime AS date,
+        [checktime] AS date,
         lat,
         lon,
         device,
@@ -129,12 +142,12 @@ async function obtenerMarcacionesFiltradas({ fechaDesde, fechaHasta, locationId 
         sentAt,
         createdAt,
         ROW_NUMBER() OVER (
-          PARTITION BY employeeId, checktime
+          PARTITION BY employeeId, [checktime]
           ORDER BY Id DESC
         ) AS rn
       FROM dbo.OrquestClockguardRecords
-      WHERE checktime >= @fechaDesde
-        AND checktime <= @fechaHasta
+      WHERE [checktime] >= @fechaDesde
+        AND [checktime] <= @fechaHasta
         AND locationId IN (${locationInClause})
     )
     SELECT *
