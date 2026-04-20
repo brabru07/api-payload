@@ -355,7 +355,7 @@ async function procesarMarcaciones() {
 }
 
 function iniciarProcesoPeriodico() {
-  console.log("🕐 Proceso automático cada 15 minutos iniciado");
+  console.log("🕐 Proceso automático iniciado");
 
   // Start HTTP Server for UI
   const PORT = process.env.PORT || 3000;

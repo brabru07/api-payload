@@ -211,7 +211,7 @@ function EnvioManualPanel() {
     <div className="log-entry" style={{ padding: '1.5rem' }}>
       <div className="log-time" style={{ marginBottom: '1.25rem' }}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-        <span style={{ fontWeight: 600, fontSize: '16px' }}>Envío Manual</span>
+        <span style={{ fontWeight: 600, fontSize: '16px' }}>Envío Manual (Registro masivo)</span>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', marginBottom: '1.25rem' }}>
@@ -234,7 +234,7 @@ function EnvioManualPanel() {
           />
         </div>
         <div className="field-group">
-          <label className="field-label">Location ID</label>
+          <label className="field-label">Tienda</label>
           <input
             type="text"
             className="field-input"
@@ -389,7 +389,7 @@ function EnvioIndividualPanel() {
         style={{ minWidth: '160px' }}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" /></svg>
-        {loading ? 'Enviando...' : 'Enviar Registro'}
+        {loading ? 'Enviando...' : 'Ejecutar envío'}
       </button>
 
       {error && (
@@ -542,7 +542,7 @@ function ClockguardsExternosView() {
 
         <div className="manual-result" style={{ marginBottom: '1rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.75rem', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <strong style={{ fontSize: '14px' }}>PRODUCT_IDS seleccionados: {selectedProductIds.length}</strong>
+            <strong style={{ fontSize: '14px' }}>Tienda (seleccionados: {selectedProductIds.length})</strong>
             <div style={{ display: 'flex', gap: '0.5rem' }}>
               <button className="btn" onClick={seleccionarTodos} disabled={loading}>Seleccionar todos</button>
               <button className="btn" onClick={limpiarSeleccion} disabled={loading}>Limpiar</button>

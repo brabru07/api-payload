@@ -28,8 +28,8 @@ SELECT
     createdAt
 FROM dbo.OrquestClockguardRecords AS main
 WHERE checktime >= DATEADD(DAY, -15, GETDATE())
-    AND locationId = '06'
-    and employeeId = '5160920'
+    AND locationId = '07'
+    and employeeId = '5777580'
         AND NOT EXISTS (
         SELECT 1
         FROM dbo.OrquestClockguardRecords AS dup
