@@ -1,7 +1,9 @@
 const fs = require("fs");
 const path = require("path");
 
-const ENVIOS_DIR = path.join(__dirname, "..", "envios");
+const ENVIOS_DIR = process.env.ENVIOS_LOG_DIR
+  ? path.resolve(process.env.ENVIOS_LOG_DIR)
+  : path.join(__dirname, "..", "envios");
 
 /**
  * Asegura que la carpeta envios/ exista.
@@ -29,13 +31,15 @@ function rutaLogDelDia() {
  * @param {number|string} id          - ID del registro (PK de la BD o identificador local)
  * @param {"exito"|"error"|"duplicado"} estado - Resultado del envío
  * @param {string|object|null} respuesta - Mensaje o datos de la respuesta de la API
+ * @param {string|number|null} employeeId - Identificador del empleado
  */
-function registrarEnvio(id, estado, respuesta = null) {
+function registrarEnvio(id, estado, respuesta = null, employeeId = null) {
   try {
     const linea =
       JSON.stringify({
         fecha: new Date().toISOString(),
         id,
+        employeeId,
         estado,
         respuesta:
           respuesta !== null && typeof respuesta === "object"

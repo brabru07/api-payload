@@ -27,16 +27,15 @@ SELECT
     sentAt,
     createdAt
 FROM dbo.OrquestClockguardRecords AS main
-WHERE checktime >= DATEADD(DAY, -15, GETDATE())
+WHERE checktime >= DATEADD(MINUTE, -61, GETDATE())
     AND locationId = '07'
-    and employeeId = '5777580'
         AND NOT EXISTS (
         SELECT 1
         FROM dbo.OrquestClockguardRecords AS dup
         WHERE dup.employeeId   = main.employeeId
           AND dup.recordType   = main.recordType
           AND dup.Id           < main.Id
-          AND dup.checktime   >= DATEADD(MINUTE, -2, main.checktime)
+          AND dup.checktime   >= DATEADD(MINUTE, -1, main.checktime)
           AND dup.checktime    < main.checktime
     )
   `);

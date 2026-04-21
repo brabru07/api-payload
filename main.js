@@ -79,19 +79,20 @@ app.post("/api/envio-manual", express.json(), async (req, res) => {
     }));
 
     const payloadOrdenado = asegurarPrimerINPorEmpleado(payloadOrquest);
+    const employeeById = new Map(payloadOrdenado.map((item) => [item._id, item.employeeId]));
     const resultado = await enviarAOrquest(payloadOrdenado);
 
     for (const { id, orquestId } of resultado.exitosos) {
       await actualizarEstadoRegistro(id, true, null, orquestId).catch(() => { });
-      registrarEnvio(id, "exito", orquestId ? `orquestId=${orquestId}` : "ok");
+      registrarEnvio(id, "exito", orquestId ? `orquestId=${orquestId}` : "ok", employeeById.get(id) ?? null);
     }
     for (const { id, error, orquestId } of resultado.fallidos) {
       await actualizarEstadoRegistro(id, false, error, orquestId).catch(() => { });
-      registrarEnvio(id, "error", error);
+      registrarEnvio(id, "error", error, employeeById.get(id) ?? null);
     }
     for (const { id, error, orquestId } of resultado.duplicados) {
       await actualizarEstadoRegistro(id, false, error, orquestId).catch(() => { });
-      registrarEnvio(id, "duplicado", error);
+      registrarEnvio(id, "duplicado", error, employeeById.get(id) ?? null);
     }
 
     res.json({
@@ -179,7 +180,7 @@ app.post("/api/envio-manual/registro", express.json(), async (req, res) => {
     }
 
     // Log del envío
-    registrarEnvio(_id, estado, detalleError ?? orquestId ?? "ok");
+    registrarEnvio(_id, estado, detalleError ?? orquestId ?? "ok", camposOrquest.employeeId ?? null);
 
     console.log(`📝 Envío individual | id=${_id} | estado=${estado}`);
 
@@ -191,14 +192,14 @@ app.post("/api/envio-manual/registro", express.json(), async (req, res) => {
     });
   } catch (err) {
     console.error("❌ Error en envío individual:", err.message);
-    registrarEnvio(_id, "error", err.message);
+    registrarEnvio(_id, "error", err.message, camposOrquest.employeeId ?? null);
     return res.status(500).json({ error: err.message });
   }
 });
 
 
-// 15 minutos
-const INTERVALO_MS = 15 * 60 * 1000;
+// 60 minutos
+const INTERVALO_MS = 60 * 60 * 1000;
 let ejecutando = false;
 
 /**
@@ -292,6 +293,7 @@ async function procesarMarcaciones() {
 
     // 🔥 Asegurar primer IN por empleado
     const payloadOrdenado = asegurarPrimerINPorEmpleado(payloadOrquest);
+    const employeeById = new Map(payloadOrdenado.map((item) => [item._id, item.employeeId]));
 
     console.log("🧪 Primer registro después de ordenar:");
     console.log(payloadOrdenado[0]);
@@ -313,7 +315,7 @@ async function procesarMarcaciones() {
       try {
         await actualizarEstadoRegistro(id, true, null, orquestId);
         console.log(`   ✅ BD actualizada: Id=${id} → isSent=1, orquestId=${orquestId || 'N/A'}`);
-        registrarEnvio(id, "exito", orquestId ? `orquestId=${orquestId}` : "ok");
+        registrarEnvio(id, "exito", orquestId ? `orquestId=${orquestId}` : "ok", employeeById.get(id) ?? null);
       } catch (updateErr) {
         console.warn(`⚠️ No se pudo actualizar Id=${id}: ${updateErr.message}`);
       }
@@ -325,7 +327,7 @@ async function procesarMarcaciones() {
         await actualizarEstadoRegistro(id, false, error, orquestId);
         const orquestIdMsg = orquestId ? `, orquestId=${orquestId}` : '';
         console.log(`   ❌ BD actualizada: Id=${id} → isSent=0, error="${error}"${orquestIdMsg}`);
-        registrarEnvio(id, "error", error);
+        registrarEnvio(id, "error", error, employeeById.get(id) ?? null);
       } catch (updateErr) {
         console.warn(`⚠️ No se pudo actualizar Id=${id}: ${updateErr.message}`);
       }
@@ -336,7 +338,7 @@ async function procesarMarcaciones() {
       try {
         await actualizarEstadoRegistro(id, false, error, orquestId);
         console.log(`   🔁 BD actualizada (duplicado): Id=${id} → isSent=0, error="${error}"`);
-        registrarEnvio(id, "duplicado", error);
+        registrarEnvio(id, "duplicado", error, employeeById.get(id) ?? null);
       } catch (updateErr) {
         console.warn(`⚠️ No se pudo actualizar Id=${id}: ${updateErr.message}`);
       }
@@ -355,7 +357,7 @@ async function procesarMarcaciones() {
 }
 
 function iniciarProcesoPeriodico() {
-  console.log("🕐 Proceso automático iniciado");
+  console.log("🕐 Proceso automático cada 15 minutos iniciado");
 
   // Start HTTP Server for UI
   const PORT = process.env.PORT || 3000;
