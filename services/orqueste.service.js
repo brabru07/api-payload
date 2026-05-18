@@ -1,3 +1,4 @@
+require("dotenv").config();
 const axios = require("axios");
 
 const BATCH_SIZE = 100;
@@ -9,6 +10,28 @@ const PRODUCT_IDS = [
   "S_000048", "S_000049", "S_000050", "S_000051", "S_000052", "S_000053"
 ];
 
+let offsetEnvioMsCache;
+
+function getOffsetEnvioMs() {
+  if (offsetEnvioMsCache !== undefined) return offsetEnvioMsCache;
+
+  const raw = process.env.ORQUEST_DATE_OFFSET_HOURS;
+  if (raw === undefined || raw === "") {
+    offsetEnvioMsCache = 3 * 60 * 60 * 1000;
+    return offsetEnvioMsCache;
+  }
+
+  const hours = Number(raw);
+  if (Number.isNaN(hours)) {
+    console.warn(`⚠️ ORQUEST_DATE_OFFSET_HOURS inválido ("${raw}"), usando 3`);
+    offsetEnvioMsCache = 3 * 60 * 60 * 1000;
+    return offsetEnvioMsCache;
+  }
+
+  offsetEnvioMsCache = hours * 60 * 60 * 1000;
+  return offsetEnvioMsCache;
+}
+
 function normalizarFechaOrquest(valor) {
   if (!valor) return valor;
 
@@ -18,6 +41,19 @@ function normalizarFechaOrquest(valor) {
 
   const fecha = new Date(valor);
   return Number.isNaN(fecha.getTime()) ? String(valor) : fecha.toISOString();
+}
+
+/** Suma ORQUEST_DATE_OFFSET_HOURS solo para el campo date del payload enviado a Orquest. */
+function fechaParaEnvioOrquest(valor) {
+  if (!valor) return valor;
+
+  const offsetMs = getOffsetEnvioMs();
+  if (offsetMs === 0) return normalizarFechaOrquest(valor);
+
+  const fecha = valor instanceof Date ? valor : new Date(valor);
+  if (Number.isNaN(fecha.getTime())) return normalizarFechaOrquest(valor);
+
+  return new Date(fecha.getTime() + offsetMs).toISOString();
 }
 
 async function enviarLote(url, batch, headers) {
@@ -87,13 +123,12 @@ async function enviarAOrquest(payload) {
       _id: r._id,
       employeeId: r.employeeId,
       locationId: r.locationId,
-      date: normalizarFechaOrquest(r.date),
+      date: fechaParaEnvioOrquest(r.date),
     }));
 
-    // Normalizar la fecha antes de enviar para igualar el flujo manual individual.
     const batchSinMeta = batch.map(({ _id, ...rest }) => ({
       ...rest,
-      date: normalizarFechaOrquest(rest.date),
+      date: fechaParaEnvioOrquest(rest.date),
     }));
 
     console.log(`➡️ Enviando lote ${i + 1}/${totalBatches} (${batch.length} registros)`);
@@ -165,7 +200,7 @@ async function enviarAOrquest(payload) {
 
       // Clasificar cada registro del lote
       for (const meta of metaBatch) {
-        const fechaISO = normalizarFechaOrquest(meta.date);
+        const fechaISO = meta.date;
         const clave = `${meta.employeeId}|${meta.locationId}|${fechaISO}`;
 
         if (clavesFallidas.has(clave)) {
