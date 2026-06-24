@@ -33,14 +33,18 @@ app.get("/api/data", async (req, res) => {
 });
 
 app.get("/api/clockguards", async (req, res) => {
-  const { from, to } = req.query;
+  const { from, to, serviceIds: serviceIdsRaw } = req.query;
 
   if (!from || !to) {
-    return res.status(400).json({ error: "from y to son requeridos" });
+    return res.status(400).json({ error: "from y to son requeridos (formato yyyy-MM-dd)" });
   }
 
+  const serviceIds = serviceIdsRaw
+    ? String(serviceIdsRaw).split(",").map((id) => id.trim()).filter(Boolean)
+    : undefined;
+
   try {
-    const resultado = await obtenerClockguardsPorServicios({ from, to });
+    const resultado = await obtenerClockguardsPorServicios({ from, to, serviceIds });
     res.json(resultado);
   } catch (err) {
     console.error("❌ Error consultando clockguards externos:", err.message);

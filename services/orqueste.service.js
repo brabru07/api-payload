@@ -1,5 +1,6 @@
 require("dotenv").config();
 const axios = require("axios");
+const { mapClockguardExterno } = require("../dtos/orqueste.dto");
 
 const BATCH_SIZE = 100;
 const PRODUCT_IDS = [
@@ -258,27 +259,34 @@ async function enviarAOrquest(payload) {
   return resultado;
 }
 
-async function obtenerClockguardsPorServicios({ from, to }) {
-  const businessId = process.env.ORQUEST_BUSINESS_CODE || "MCDPRY";
-  const baseUrl = `https://api-test.orquest.es/api/v2/businesses/${businessId}/services`;
+async function obtenerClockguardsPorServicios({ from, to, serviceIds }) {
+  const businessId = process.env.ORQUEST_BUSINESS_ID || "MCDPRY";
+  const apiBase = (
+    process.env.ORQUEST_IMPORTER_BASE_URL ||
+    process.env.ORQUEST_BASE_URL ||
+    "https://importer.orquest.es"
+  ).replace(/\/$/, "");
+  const apiKey =
+    process.env.ORQUEST_IMPORTER_API_KEY ||
+    process.env.ORQUEST_API_KEY_TEST;
+  const ids = Array.isArray(serviceIds) && serviceIds.length > 0 ? serviceIds : PRODUCT_IDS;
   const headers = {
-    Authorization: `Bearer ${process.env.ORQUEST_API_KEY_TEST}`,
-    Accept: "application/json"
+    Authorization: `Bearer ${apiKey}`,
+    Accept: "application/json",
   };
 
-  const requests = PRODUCT_IDS.map(async (productId) => {
-    const url = `${baseUrl}/${productId}/clockguards`;
+  const requests = ids.map(async (serviceId) => {
+    const url = `${apiBase}/api/v2/businesses/${businessId}/services/${serviceId}/clockguards`;
     const response = await axios.get(url, {
       headers,
       params: { from, to },
-      timeout: 60000
+      timeout: 60000,
     });
 
     const items = Array.isArray(response.data) ? response.data : [];
-    return items.map((item) => ({
-      ...item,
-      productId
-    }));
+    return items
+      .map((item) => mapClockguardExterno(item, serviceId))
+      .filter(Boolean);
   });
 
   const settled = await Promise.allSettled(requests);
@@ -286,7 +294,7 @@ async function obtenerClockguardsPorServicios({ from, to }) {
   const errors = [];
 
   settled.forEach((result, index) => {
-    const productId = PRODUCT_IDS[index];
+    const serviceId = ids[index];
     if (result.status === "fulfilled") {
       data.push(...result.value);
       return;
@@ -298,17 +306,19 @@ async function obtenerClockguardsPorServicios({ from, to }) {
       message = `HTTP ${error.response.status}: ${JSON.stringify(error.response.data)}`;
     }
 
-    errors.push({ productId, error: message });
+    errors.push({ serviceId, productId: serviceId, error: message });
   });
 
   return {
     from,
     to,
-    totalServicios: PRODUCT_IDS.length,
+    businessId,
+    apiBase,
+    totalServicios: ids.length,
     serviciosConError: errors.length,
     totalRegistros: data.length,
     data,
-    errors
+    errors,
   };
 }
 

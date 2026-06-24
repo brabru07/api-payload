@@ -37,7 +37,8 @@ WHERE checktime >= DATEADD(MINUTE, -61, GETDATE())
           AND dup.Id           < main.Id
           AND dup.checktime   >= DATEADD(MINUTE, -1, main.checktime)
           AND dup.checktime    < main.checktime
-    )
+          and locationId= '07'
+          )
   `);
 
   return result.recordset;
