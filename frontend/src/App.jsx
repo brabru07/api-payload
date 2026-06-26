@@ -1,5 +1,37 @@
 import React, { useState, useEffect } from 'react';
 
+// ─── Mapeo local (antes lo hacía el backend) ──────────────────────────────────
+const SERVICE_ID_TO_CODOFICINA = {
+  S_000044: "ABA", S_000047: "AGA", S_000006: "AVI", S_000050: "CAA",
+  S_000014: "CDE", S_000034: "COV", S_000033: "ECA", S_000022: "ESP",
+  S_000040: "FDM", S_000045: "FLX", S_000039: "GAL", S_000046: "ITA",
+  S_000041: "JKY", S_000029: "LAM", S_000048: "LIM", S_000042: "LUQ",
+  S_000012: "MCL", S_000035: "MRA", S_000016: "MUL", S_000049: "NBY",
+  S_000024: "PDO", S_000028: "PDP", S_000037: "PJC", S_000043: "RCA",
+  S_000007: "SAJ", S_000026: "SAN", S_000010: "SUP", S_000051: "CHI",
+  S_000052: "ELI", S_000053: "FCE",
+};
+
+function mapClockguardExterno(item, serviceId) {
+  if (!item || typeof item !== 'object') return null;
+  const productId = item.productId ?? serviceId ?? null;
+  return {
+    employeeId: item.employeeId ?? null,
+    productId,
+    locationId: item.locationId ?? null,
+    zoneId: item.zoneId ?? null,
+    type: item.type ?? null,
+    checkIn: item.checkIn ?? null,
+    deviceIn: item.deviceIn ?? null,
+    checkOut: item.checkOut ?? null,
+    deviceOut: item.deviceOut ?? null,
+    orquestId: item.orquestId ?? item.id ?? null,
+    status: 'Ok',
+    codmotmod: 'NM',
+    codoficina: SERVICE_ID_TO_CODOFICINA[String(productId ?? '').trim()] ?? null,
+  };
+}
+
 // ─── LogEntry ────────────────────────────────────────────────────────────────
 function LogEntry({ log, index }) {
   const [isOpen, setIsOpen] = useState(index === 0);
@@ -460,21 +492,47 @@ function ClockguardsExternosView() {
     setLoading(true);
     setError(null);
 
+    const businessId = import.meta.env.VITE_ORQUEST_BUSINESS_ID || 'MCDPRY';
+    const apiKey = import.meta.env.VITE_IMPORTER_API_KEY;
+    const headers = { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' };
+
     try {
-      const params = new URLSearchParams({
-        from: startDate,
-        to: endDate,
-        serviceIds: selectedProductIds.join(','),
+      const requests = selectedProductIds.map(async (serviceId) => {
+        const params = new URLSearchParams({ from: startDate, to: endDate });
+        const url = `/importer-api/api/v2/businesses/${businessId}/services/${serviceId}/clockguards?${params}`;
+        const res = await fetch(url, { headers });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw Object.assign(new Error(body?.message || `HTTP ${res.status}`), { serviceId });
+        }
+        const items = await res.json();
+        return { serviceId, items: Array.isArray(items) ? items : [] };
       });
 
-      const response = await fetch(`/api/clockguards?${params.toString()}`);
-      const body = await response.json().catch(() => null);
+      const settled = await Promise.allSettled(requests);
+      const data = [];
+      const errors = [];
 
-      if (!response.ok) {
-        throw new Error(body?.error || body?.message || 'Error desconocido');
-      }
+      settled.forEach((result) => {
+        if (result.status === 'fulfilled') {
+          const { serviceId, items } = result.value;
+        items.forEach((item) => {
+            const mapped = mapClockguardExterno(item, serviceId);
+            if (mapped) data.push(mapped);
+          });
+        } else {
+          const err = result.reason;
+          errors.push({ serviceId: err.serviceId || '?', error: err.message });
+        }
+      });
 
-      setResultado(body);
+      setResultado({
+        totalServicios: selectedProductIds.length,
+        serviciosConError: errors.length,
+        totalRegistros: data.length,
+        data,
+        errors,
+      });
     } catch (err) {
       setError(err.message);
       setResultado(null);
@@ -514,7 +572,8 @@ function ClockguardsExternosView() {
                   onChange={() => toggleProductId(id)}
                   disabled={loading}
                 />
-                {id}
+                <span style={{ fontWeight: 600 }}>{SERVICE_ID_TO_CODOFICINA[id] ?? id}</span>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '11px' }}>({id})</span>
               </label>
             ))}
           </div>
@@ -553,38 +612,63 @@ function ClockguardsExternosView() {
                 <thead>
                   <tr>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Empleado</th>
-                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Producto</th>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Oficina</th>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Local</th>
-                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Zona</th>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Tipo</th>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Check-in</th>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Check-out</th>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Orquest ID</th>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Status</th>
                     <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>Codmotmod</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>checktime</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>checktime_mod</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>dateadded</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>datechanged</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>checktype</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>checktype_mod</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>addedby</th>
+                    <th style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', padding: '8px' }}>changedby</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {resultado.data.map((row, index) => (
-                    <tr key={`${row.orquestId || row.employeeId || 'row'}-${index}`}>
-                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.employeeId ?? '-'}</td>
-                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.productId ?? '-'}</td>
-                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.codoficina ?? '-'}</td>
-                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.locationId ?? '-'}</td>
-                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.zoneId ?? '-'}</td>
-                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.type ?? '-'}</td>
-                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>
-                        {row.checkIn ? new Date(row.checkIn).toLocaleString() : '-'}
-                      </td>
-                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>
-                        {row.checkOut ? new Date(row.checkOut).toLocaleString() : '-'}
-                      </td>
-                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.orquestId ?? '-'}</td>
-                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.status ?? '-'}</td>
-                      <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.codmotmod ?? '-'}</td>
-                    </tr>
-                  ))}
+                  {resultado.data.map((row, index) => {
+                    const fmtSql = (val) => {
+                      if (!val) return '-';
+                      const d = new Date(val);
+                      if (isNaN(d.getTime())) return '-';
+                      const p = (n, w = 2) => String(n).padStart(w, '0');
+                      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
+                    };
+                    const checktime = fmtSql(row.checkIn);
+                    const checktimeMod = fmtSql(row.checkOut || row.checkIn);
+                    const dateadded = fmtSql(row.checkIn);
+                    const datechanged = fmtSql(row.checkOut || row.checkIn);
+                    return (
+                      <tr key={`${row.orquestId || row.employeeId || 'row'}-${index}`}>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.employeeId ?? '-'}</td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.codoficina ?? '-'}</td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.locationId ?? '-'}</td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.type ?? '-'}</td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>
+                          {row.checkIn ? new Date(row.checkIn).toLocaleString() : '-'}
+                        </td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>
+                          {row.checkOut ? new Date(row.checkOut).toLocaleString() : '-'}
+                        </td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.orquestId ?? '-'}</td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.status ?? '-'}</td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>{row.codmotmod ?? '-'}</td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)', whiteSpace: 'nowrap' }}>{checktime}</td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)', whiteSpace: 'nowrap' }}>{checktimeMod}</td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)', whiteSpace: 'nowrap' }}>{dateadded}</td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)', whiteSpace: 'nowrap' }}>{datechanged}</td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>O</td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>O</td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>SYS</td>
+                        <td style={{ padding: '8px', borderBottom: '1px solid rgba(48, 54, 61, 0.4)' }}>SYS</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
