@@ -28,8 +28,9 @@ SELECT
     createdAt
 FROM dbo.OrquestClockguardRecords AS main
 WHERE checktime >= DATEADD(MINUTE, -61, GETDATE())
-    AND locationId = '07'
-        AND NOT EXISTS (
+    AND locationId = @locationId
+    AND (isSent = 0 OR isSent IS NULL)
+    AND NOT EXISTS (
         SELECT 1
         FROM dbo.OrquestClockguardRecords AS dup
         WHERE dup.employeeId   = main.employeeId
@@ -37,8 +38,8 @@ WHERE checktime >= DATEADD(MINUTE, -61, GETDATE())
           AND dup.Id           < main.Id
           AND dup.checktime   >= DATEADD(MINUTE, -1, main.checktime)
           AND dup.checktime    < main.checktime
-          and locationId= '07'
-          )
+          AND dup.locationId   = main.locationId
+        )
   `);
 
   return result.recordset;

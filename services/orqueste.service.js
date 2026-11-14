@@ -99,11 +99,11 @@ async function enviarAOrquest(payload) {
     return resultado;
   }
 
-  const baseUrl = "https://api-test.orquest.es";
+  const baseUrl = (process.env.ORQUEST_BASE_URL || "https://importer.orquest.es").replace(/\/$/, "");
   const url = `${baseUrl}/api/v1/import/business/${process.env.ORQUEST_BUSINESS_ID}/clockguardrecords`;
 
   const headers = {
-    Authorization: `Bearer ${process.env.ORQUEST_API_KEY_TEST}`,
+    Authorization: `Bearer ${process.env.ORQUEST_API_KEY}`,
     "Content-Type": "application/json",
     Accept: "*/*"
   };
