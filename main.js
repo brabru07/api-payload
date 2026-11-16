@@ -202,7 +202,7 @@ app.post("/api/envio-manual/registro", express.json(), async (req, res) => {
 });
 
 
-// 60 minutos
+// Intervalo de ejecución automática: 60 minutos
 const INTERVALO_MS = 60 * 60 * 1000;
 let ejecutando = false;
 
@@ -292,17 +292,11 @@ async function procesarMarcaciones() {
       zoneId: row.zoneId ?? null,
     }));
 
-    console.log("🧪 Primer registro antes de ordenar:");
-    console.log(payloadOrquest[0]);
-
     // 🔥 Asegurar primer IN por empleado
     const payloadOrdenado = asegurarPrimerINPorEmpleado(payloadOrquest);
     const employeeById = new Map(payloadOrdenado.map((item) => [item._id, item.employeeId]));
 
-    console.log("🧪 Primer registro después de ordenar:");
-    console.log(payloadOrdenado[0]);
-
-    // Save to memory logs for frontend
+    // Guardar en memoria para el frontend (últimos 50 envíos)
     appLogs.unshift({
       timestamp: new Date().toISOString(),
       recordCount: payloadOrdenado.length,
@@ -361,7 +355,7 @@ async function procesarMarcaciones() {
 }
 
 function iniciarProcesoPeriodico() {
-  console.log("🕐 Proceso automático cada 15 minutos iniciado");
+  console.log("🕐 Proceso automático cada 60 minutos iniciado");
 
   // Start HTTP Server for UI
   const PORT = process.env.PORT || 3000;

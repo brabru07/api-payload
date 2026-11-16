@@ -1,4 +1,8 @@
-﻿.env
+# Variables de entorno — NUNCA subir al repositorio
+.env
+.env.*
+!.env.example
+
 logs/
 envios/*.log
 node_modules/

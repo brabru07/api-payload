@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 
-// ─── Mapeo local (antes lo hacía el backend) ──────────────────────────────────
+// ─── Mapeo serviceId → código de oficina (espejo del backend) ─────────────────
 const SERVICE_ID_TO_CODOFICINA = {
   S_000044: "ABA", S_000047: "AGA", S_000006: "AVI", S_000050: "CAA",
   S_000014: "CDE", S_000034: "COV", S_000033: "ECA", S_000022: "ESP",
@@ -11,26 +11,6 @@ const SERVICE_ID_TO_CODOFICINA = {
   S_000007: "SAJ", S_000026: "SAN", S_000010: "SUP", S_000051: "CHI",
   S_000052: "ELI", S_000053: "FCE",
 };
-
-function mapClockguardExterno(item, serviceId) {
-  if (!item || typeof item !== 'object') return null;
-  const productId = item.productId ?? serviceId ?? null;
-  return {
-    employeeId: item.employeeId ?? null,
-    productId,
-    locationId: item.locationId ?? null,
-    zoneId: item.zoneId ?? null,
-    type: item.type ?? null,
-    checkIn: item.checkIn ?? null,
-    deviceIn: item.deviceIn ?? null,
-    checkOut: item.checkOut ?? null,
-    deviceOut: item.deviceOut ?? null,
-    orquestId: item.orquestId ?? item.id ?? null,
-    status: 'Ok',
-    codmotmod: 'NM',
-    codoficina: SERVICE_ID_TO_CODOFICINA[String(productId ?? '').trim()] ?? null,
-  };
-}
 
 // ─── LogEntry ────────────────────────────────────────────────────────────────
 function LogEntry({ log, index }) {
@@ -452,15 +432,16 @@ function EnvioIndividualPanel() {
   );
 }
 
+const PRODUCT_IDS = [
+  "S_000006", "S_000007", "S_000010", "S_000012", "S_000014", "S_000016",
+  "S_000022", "S_000024", "S_000026", "S_000028", "S_000029", "S_000033",
+  "S_000034", "S_000035", "S_000037", "S_000039", "S_000040", "S_000041",
+  "S_000042", "S_000043", "S_000044", "S_000045", "S_000046", "S_000047",
+  "S_000048", "S_000049", "S_000050", "S_000051", "S_000052", "S_000053",
+];
+
 function ClockguardsExternosView() {
   const hoy = new Date().toISOString().slice(0, 10);
-  const PRODUCT_IDS = [
-    "S_000006", "S_000007", "S_000010", "S_000012", "S_000014", "S_000016",
-    "S_000022", "S_000024", "S_000026", "S_000028", "S_000029", "S_000033",
-    "S_000034", "S_000035", "S_000037", "S_000039", "S_000040", "S_000041",
-    "S_000042", "S_000043", "S_000044", "S_000045", "S_000046", "S_000047",
-    "S_000048", "S_000049", "S_000050", "S_000051", "S_000052", "S_000053"
-  ];
   const [startDate, setStartDate] = useState(hoy);
   const [endDate, setEndDate] = useState(hoy);
   const [selectedProductIds, setSelectedProductIds] = useState(PRODUCT_IDS);
@@ -479,6 +460,7 @@ function ClockguardsExternosView() {
   const seleccionarTodos = () => setSelectedProductIds(PRODUCT_IDS);
   const limpiarSeleccion = () => setSelectedProductIds([]);
 
+  // Consulta via backend: las API keys nunca salen al browser
   const consultar = async () => {
     if (!startDate || !endDate) {
       setError('Seleccioná startDate y endDate.');
@@ -491,51 +473,20 @@ function ClockguardsExternosView() {
 
     setLoading(true);
     setError(null);
-
-    const businessId = import.meta.env.VITE_ORQUEST_BUSINESS_ID || 'MCDPRY';
-    const apiKey = import.meta.env.VITE_IMPORTER_API_KEY;
-    const headers = { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' };
+    setResultado(null);
 
     try {
-      const requests = selectedProductIds.map(async (serviceId) => {
-        const params = new URLSearchParams({ from: startDate, to: endDate });
-        const url = `/importer-api/api/v2/businesses/${businessId}/services/${serviceId}/clockguards?${params}`;
-        const res = await fetch(url, { headers });
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          throw Object.assign(new Error(body?.message || `HTTP ${res.status}`), { serviceId });
-        }
-        const items = await res.json();
-        return { serviceId, items: Array.isArray(items) ? items : [] };
+      const params = new URLSearchParams({
+        from: startDate,
+        to: endDate,
+        serviceIds: selectedProductIds.join(','),
       });
-
-      const settled = await Promise.allSettled(requests);
-      const data = [];
-      const errors = [];
-
-      settled.forEach((result) => {
-        if (result.status === 'fulfilled') {
-          const { serviceId, items } = result.value;
-        items.forEach((item) => {
-            const mapped = mapClockguardExterno(item, serviceId);
-            if (mapped) data.push(mapped);
-          });
-        } else {
-          const err = result.reason;
-          errors.push({ serviceId: err.serviceId || '?', error: err.message });
-        }
-      });
-
-      setResultado({
-        totalServicios: selectedProductIds.length,
-        serviciosConError: errors.length,
-        totalRegistros: data.length,
-        data,
-        errors,
-      });
+      const res = await fetch(`/api/clockguards?${params}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setResultado(data);
     } catch (err) {
       setError(err.message);
-      setResultado(null);
     } finally {
       setLoading(false);
     }
