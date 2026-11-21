@@ -3,6 +3,16 @@
 .env.*
 !.env.example
 
-logs/
-envios/*.log
+# Dependencias (se reconstruyen con npm install)
 node_modules/
+
+# Logs de ejecucion y datos de prueba
+logs/
+envios/
+*.log
+logs.txt
+git_logs.txt
+git_log_out.txt
+
+# Volcados de datos reales (no publicar)
+payload-orqueste.json
