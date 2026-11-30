@@ -40,7 +40,7 @@ function mapClockguardTypeFromCheckType() {
   return "WORK";
 }
 
-/** Normaliza un registro de GET .../services/{serviceId}/clockguards (importer.orquest.es). */
+/** Normaliza un registro de GET .../services/{serviceId}/clockguards (mcd-api.orquest.es). */
 function mapClockguardExterno(item, serviceId) {
   if (!item || typeof item !== "object") return null;
 

@@ -17,7 +17,7 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/orquest-api/, ''),
       },
       '/importer-api': {
-        target: 'https://importer.orquest.es',
+        target: 'https://mcd-api.orquest.es',
         changeOrigin: true,
         secure: true,
         rewrite: (path) => path.replace(/^\/importer-api/, ''),

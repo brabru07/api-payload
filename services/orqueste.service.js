@@ -99,7 +99,7 @@ async function enviarAOrquest(payload) {
     return resultado;
   }
 
-  const baseUrl = (process.env.ORQUEST_BASE_URL || "https://importer.orquest.es").replace(/\/$/, "");
+  const baseUrl = (process.env.ORQUEST_BASE_URL || "https://mcd-api.orquest.es").replace(/\/$/, "");
   const url = `${baseUrl}/api/v1/import/business/${process.env.ORQUEST_BUSINESS_ID}/clockguardrecords`;
 
   const headers = {
@@ -264,7 +264,7 @@ async function obtenerClockguardsPorServicios({ from, to, serviceIds }) {
   const apiBase = (
     process.env.ORQUEST_IMPORTER_BASE_URL ||
     process.env.ORQUEST_BASE_URL ||
-    "https://importer.orquest.es"
+    "https://mcd-api.orquest.es"
   ).replace(/\/$/, "");
   const apiKey =
     process.env.ORQUEST_IMPORTER_API_KEY ||
