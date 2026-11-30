@@ -5,9 +5,23 @@ async function obtenerMarcaciones() {
     throw new Error("La base de datos no está conectada");
   }
 
-  const locationId = process.env.DEFAULT_LOCATION_ID || "22";
+  // Locales a procesar. Si LOCATION_IDS tiene valor (ej. "22,34,40") se procesan
+  // solo esos; si está vacío, se procesan TODOS los locales.
+  const locationIds = (process.env.LOCATION_IDS || "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+
   const request = db.pool.request();
-  request.input("locationId", locationId);
+
+  let filtroLocal = "";
+  if (locationIds.length > 0) {
+    const params = locationIds.map((id, i) => {
+      request.input(`locationId${i}`, id);
+      return `@locationId${i}`;
+    });
+    filtroLocal = `AND locationId IN (${params.join(", ")})`;
+  }
 
   const result = await request.query(`
 SELECT 
@@ -28,7 +42,7 @@ SELECT
     createdAt
 FROM dbo.OrquestClockguardRecords AS main
 WHERE checktime >= DATEADD(MINUTE, -61, GETDATE())
-    AND locationId = @locationId
+    ${filtroLocal}
     AND (isSent = 0 OR isSent IS NULL)
     AND NOT EXISTS (
         SELECT 1
